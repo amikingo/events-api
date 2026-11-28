@@ -2,6 +2,7 @@ import { Router } from "express";
 import { orderController } from "../../controllers/order.controller.js";
 import { publicEventController } from "../../controllers/public-event.controller.js";
 import { publicRegistrationController } from "../../controllers/public-registration.controller.js";
+import { receiptController } from "../../controllers/receipt.controller.js";
 import { ticketDesignController } from "../../controllers/ticket-design.controller.js";
 import { venueLocationController } from "../../controllers/venue-location.controller.js";
 import { optionalCustomerAuthentication } from "../../middleware/authentication.js";
@@ -11,6 +12,7 @@ import { getPublicEventRequest, listPublicEventsRequest } from "../../validators
 import { createPublicOrderRequest } from "../../validators/order.js";
 import { checkPublicPaymentRequest, getPublicOrderRequest, startPublicPaymentRequest } from "../../validators/payment.js";
 import { createPublicRegistrationRequest } from "../../validators/public-registration.js";
+import { getPublicReceiptRequest } from "../../validators/receipt.js";
 import { getPublicTicketDesignRequest } from "../../validators/ticket-design.js";
 import { getPublicVenueLocationRequest } from "../../validators/venue-location.js";
 
@@ -69,3 +71,6 @@ publicEventsRouter.get("/orders/:reference", publicReadLimiter, validate(getPubl
 publicEventsRouter.post("/orders/:reference/payment", publicRegistrationLimiter, validate(startPublicPaymentRequest), orderController.startPublicPayment);
 // Phase 7 step 3b: back from Cheche Pay, the order page asks the server to verify the payment now.
 publicEventsRouter.post("/orders/:reference/check", publicRegistrationLimiter, validate(checkPublicPaymentRequest), orderController.checkPublicPayment);
+
+// The receipt link in the order SMS, with its key in the X-Receipt-Key header: read only, no ticket codes.
+publicEventsRouter.get("/receipts/:reference", publicReadLimiter, validate(getPublicReceiptRequest), receiptController.getPublicReceipt);

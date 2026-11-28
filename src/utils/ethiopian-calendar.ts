@@ -9,6 +9,10 @@ const emod = (a: number, b: number) => ((a % b) + b) % b;
 export type YMD = { year: number; month: number; day: number };
 
 export const ETH_MONTHS = ["Meskerem", "Tikimt", "Hidar", "Tahsas", "Tir", "Yekatit", "Megabit", "Miazia", "Ginbot", "Sene", "Hamle", "Nehase", "Pagume"] as const;
+/** Amharic month and weekday names, spelled as bookings_api writes them. Weekdays start on Sunday. */
+const ETH_MONTHS_AMHARIC = ["መስከረም", "ጥቅምት", "ኅዳር", "ታኅሣሥ", "ጥር", "የካቲት", "መጋቢት", "ሚያዝያ", "ግንቦት", "ሰኔ", "ሐምሌ", "ነሐሴ", "ጳጉሜን"] as const;
+const ETH_WEEKDAYS_AMHARIC = ["እሑድ", "ሰኞ", "ማክሰኞ", "ረቡዕ", "ሐሙስ", "ዓርብ", "ቅዳሜ"] as const;
+const GREG_WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const GREG_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 export function gregorianToJDN(year: number, month: number, day: number): number {
@@ -79,3 +83,24 @@ export function gregorianText(local: YMD & { hour: number; minute: number }): st
   const meridiem = local.hour < 12 ? "AM" : "PM";
   return `${GREG_MONTHS_SHORT[local.month - 1] ?? ""} ${local.day}, ${local.year}, ${hour12}:${String(local.minute).padStart(2, "0")} ${meridiem}`;
 }
+
+/**
+ * The date and time as bookings writes them in its SMS, in both calendars and clocks:
+ * "Sun, Nov 29, 2026 / እሑድ, ኅዳር 20, 2019 ዓ.ም." Unlike bookings, the day comes from the calendar conversion above, so
+ * it is right in any time zone.
+ */
+export function dualDateText(local: YMD): string {
+  const weekday = new Date(Date.UTC(local.year, local.month - 1, local.day)).getUTCDay();
+  const ethiopian = jdnToEthiopian(gregorianToJDN(local.year, local.month, local.day));
+  const gregorian = `${GREG_WEEKDAYS_SHORT[weekday]}, ${GREG_MONTHS_SHORT[local.month - 1] ?? ""} ${local.day}, ${local.year}`;
+  return `${gregorian} / ${ETH_WEEKDAYS_AMHARIC[weekday]}, ${ETH_MONTHS_AMHARIC[ethiopian.month - 1] ?? ""} ${ethiopian.day}, ${ethiopian.year} ዓ.ም.`;
+}
+
+/** "09:00 AM (Morning) / 03:00 ጧት", with bookings' parts of the day in each language. */
+export function dualTimeText(hour: number, minute: number): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  const part = hour >= 6 && hour < 12 ? "Morning" : hour >= 12 && hour < 17 ? "Afternoon" : hour >= 17 && hour < 21 ? "Evening" : "Night";
+  const amharic = hour >= 6 && hour < 12 ? "ጧት" : hour >= 12 && hour < 18 ? "ከሰዓት" : hour >= 18 ? "ማታ" : "ሌሊት";
+  return `${two(hour % 12 || 12)}:${two(minute)} ${hour < 12 ? "AM" : "PM"} (${part}) / ${two((hour + 6) % 12 || 12)}:${two(minute)} ${amharic}`;
+}
+

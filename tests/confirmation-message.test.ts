@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { confirmationText, eventCancelledText, eventRescheduledText, messageText, orderConfirmationText } from "../src/utils/confirmation-message.js";
-import { ethiopianClockText, ethiopianDateText, gregorianToJDN, jdnToEthiopian, jdnToGregorian } from "../src/utils/ethiopian-calendar.js";
+import { dualDateText, dualTimeText, ethiopianClockText, ethiopianDateText, gregorianToJDN, jdnToEthiopian, jdnToGregorian, localParts } from "../src/utils/ethiopian-calendar.js";
 
 /** The Ethiopian calendar and clock, and the confirmation SMS text (Ethiopian first, then Gregorian 12-hour). */
 const PAYLOAD = {
@@ -62,7 +62,7 @@ test("a long event name is shortened with plain dots; without a start time the d
 
 // --- Phase 7 step 2 ------------------------------------------------------------------------------------
 
-test("the order confirmation lists the codes in the same style; a long order says which part it is", () => {
+test("the order confirmation reads like bookings' receipt SMS: a line each, both calendars and clocks", () => {
   const order = {
     organization_name: "Selam Events",
     event_name: "Banking Forum",
@@ -72,15 +72,38 @@ test("the order confirmation lists the codes in the same style; a long order say
     codes: ["K7M2Q9XP", "M2Q9XPK7", "Q9XPK7M2"],
     part: 1,
     parts: 1,
+    reference: "ABCDE23456",
   };
   assert.equal(
-    orderConfirmationText(order),
-    "Selam Events: Your 3 tickets for Banking Forum, Megabit 3, 2019 at 3:00 in the morning (Mar 12, 2027, 9:00 AM). Codes: K7M2Q9XP, M2Q9XPK7, Q9XPK7M2",
+    orderConfirmationText(order, "https://events.example/r/ABCDE23456?k=1"),
+    [
+      "Dear Customer,",
+      "welcome to Selam Events! Your 3 tickets for Banking Forum on Fri, Mar 12, 2027 / ዓርብ, መጋቢት 3, 2019 ዓ.ም., at 09:00 AM (Morning) / 03:00 ጧት are confirmed.",
+      "Order: ABCDE23456.",
+      "Codes: K7M2Q9XP, M2Q9XPK7, Q9XPK7M2.",
+      "Receipt: https://events.example/r/ABCDE23456?k=1",
+      "Please arrive on time.",
+    ].join("\n"),
   );
-  assert.equal(orderConfirmationText({ ...order, ticket_count: 1, codes: ["K7M2Q9XP"], starts_at: null }), "Selam Events: Your ticket for Banking Forum. Code: K7M2Q9XP");
-  assert.match(orderConfirmationText({ ...order, ticket_count: 12, part: 2, parts: 2 }), /^Selam Events \(2\/2\): Your 12 tickets/);
+  // One ticket, no start time, queued before references: nothing is invented.
+  assert.equal(
+    orderConfirmationText({ organization_name: order.organization_name, event_name: order.event_name, timezone: order.timezone, ticket_count: 1, codes: ["K7M2Q9XP"], starts_at: null, part: 1, parts: 1 }),
+    "Dear Customer,\nwelcome to Selam Events! Your ticket for Banking Forum is confirmed.\nCode: K7M2Q9XP.\nPlease arrive on time.",
+  );
+  const first = orderConfirmationText({ ...order, ticket_count: 12, part: 1, parts: 2 });
+  assert.match(first, /^Dear Customer \(1\/2\),\nwelcome to Selam Events! Your 12 tickets/);
+  assert.doesNotMatch(first, /Please arrive/, "the note closes the last message only");
   assert.equal(messageText("ORDER_CONFIRMATION", order), orderConfirmationText(order));
   assert.equal(messageText("REGISTRATION_CONFIRMATION", PAYLOAD), confirmationText(PAYLOAD));
+});
+
+test("the two clocks keep bookings' parts of the day, and the event's time zone decides the day", () => {
+  assert.equal(dualTimeText(14, 30), "02:30 PM (Afternoon) / 08:30 ከሰዓት");
+  assert.equal(dualTimeText(17, 0), "05:00 PM (Evening) / 11:00 ከሰዓት");
+  assert.equal(dualTimeText(19, 15), "07:15 PM (Evening) / 01:15 ማታ");
+  assert.equal(dualTimeText(0, 0), "12:00 AM (Night) / 06:00 ሌሊት");
+  assert.equal(dualTimeText(6, 0), "06:00 AM (Morning) / 12:00 ጧት");
+  assert.equal(dualDateText(localParts(new Date("2026-11-28T22:30:00.000Z"), "Africa/Addis_Ababa")), "Sun, Nov 29, 2026 / እሑድ, ኅዳር 20, 2019 ዓ.ም.");
 });
 
 test("Phase 9: the cancellation SMS names the refund due, or asks not to pay when nothing is due", () => {

@@ -19,6 +19,7 @@ const SENSITIVE_KEYS = new Set([
   "webhook_secret",
   "x-api-key",
   "x-order-token",
+  "x-receipt-key",
   "secretkey",
   "webhooksecret",
 ]);
@@ -55,4 +56,5 @@ export const LOG_REDACT_PATHS = [
   "*.secretKey",
   "*.webhookSecret",
   'req.headers["x-order-token"]',
+  'req.headers["x-receipt-key"]',
 ];

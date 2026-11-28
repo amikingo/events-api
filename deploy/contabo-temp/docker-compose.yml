@@ -88,6 +88,8 @@ services:
       CHECHE_PAY_CALLBACK_URL: https://eventra-dev.duckdns.org/api/v1/payments/cheche/webhook/{organization_id}
       # events-web's order page.
       CHECHE_PAY_RETURN_URL: https://eventra-dev.duckdns.org/orders/{reference}?tx_ref={tx_ref}
+      # events-web's receipt page, linked from the order confirmation SMS.
+      ORDER_RECEIPT_URL: https://eventra-dev.duckdns.org/r
     volumes:
       - uploads:/assets/uploads
     depends_on:

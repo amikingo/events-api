@@ -6,7 +6,7 @@ import type {
   OrderConfirmationPayload,
   RegistrationConfirmationPayload,
 } from "../models/message-outbox.js";
-import { ethiopianClockText, ethiopianDateText, gregorianText, localParts } from "./ethiopian-calendar.js";
+import { dualDateText, dualTimeText, ethiopianClockText, ethiopianDateText, gregorianText, localParts } from "./ethiopian-calendar.js";
 
 /** Keeps a long event name from pushing the message past 2 SMS segments. Plain "..." (an ellipsis character would switch the SMS to a costlier encoding). */
 const MAX_EVENT_NAME = 60;
@@ -35,16 +35,34 @@ function whenText(startsAt: string | null, timezone: string): string | null {
 }
 
 /**
- * The order confirmation (Phase 7): one SMS to the buyer with the order's codes, in the same style as the
- * registration confirmation. An order with many codes is split into parts ("(1/2)"), each listing its codes:
- * "Selam Events: Your 3 tickets for Coffee Festival, Ginbot 24, 2019 at 1:00 in the morning (Jun 1, 2027, 7:00 AM). Codes: K7M2Q9XP, ..."
+ * The order confirmation: one SMS to the buyer with the order's codes, laid out like bookings' receipt SMS (decided
+ * 28 November 2026): a greeting, one item per line, both calendars and clocks in the event's own time zone, the
+ * receipt link and an arrival note. The Amharic makes it a Unicode SMS (67 characters a part), so about 5 parts.
+ * An order with many codes is split into messages ("(1/2)"), each listing its codes; the last one ends with the
+ * receipt link and the note.
+ *
+ * "Dear Customer,
+ *  welcome to Selam Events! Your 2 tickets for Jazz Night on Sun, Nov 29, 2026 / እሑድ, ኅዳር 20, 2019 ዓ.ም., at 09:00 AM (Morning) / 03:00 ጧት are confirmed.
+ *  Order: ABCDE23456.
+ *  Codes: K7M2Q9XP, M2Q9XPK7.
+ *  Receipt: https://…
+ *  Please arrive on time."
  */
-export function orderConfirmationText(payload: OrderConfirmationPayload): string {
-  const count = payload.ticket_count === 1 ? "Your ticket" : `Your ${payload.ticket_count} tickets`;
+export function orderConfirmationText(payload: OrderConfirmationPayload, receiptUrl: string | null = null): string {
+  const one = payload.ticket_count === 1;
+  const count = one ? "Your ticket" : `Your ${payload.ticket_count} tickets`;
   const part = payload.parts > 1 ? ` (${payload.part}/${payload.parts})` : "";
-  const when = whenText(payload.starts_at, payload.timezone);
-  const label = payload.codes.length === 1 ? "Code" : "Codes";
-  return `${payload.organization_name}${part}: ${count} for ${shortened(payload.event_name)}${when ? `, ${when}` : ""}. ${label}: ${payload.codes.join(", ")}`;
+  const last = payload.part === payload.parts;
+  const local = payload.starts_at ? localParts(new Date(payload.starts_at), payload.timezone) : null;
+  const when = local ? ` on ${dualDateText(local)}, at ${dualTimeText(local.hour, local.minute)}` : "";
+  return [
+    `Dear Customer${part},`,
+    `welcome to ${payload.organization_name}! ${count} for ${shortened(payload.event_name)}${when} ${one ? "is" : "are"} confirmed.`,
+    ...(payload.reference ? [`Order: ${payload.reference}.`] : []),
+    `${payload.codes.length === 1 ? "Code" : "Codes"}: ${payload.codes.join(", ")}.`,
+    ...(last && receiptUrl ? [`Receipt: ${receiptUrl}`] : []),
+    ...(last ? ["Please arrive on time."] : []),
+  ].join("\n");
 }
 
 /** The clock time only (Ethiopian, then 12-hour Gregorian), for the door time on the same day as the start. */
@@ -85,11 +103,11 @@ export function eventRescheduledText(payload: EventRescheduledPayload): string {
   return `${payload.organization_name}: ${shortened(payload.event_name)} has moved to ${when}.${doors} Your tickets stay valid. Can't attend? Ask the organizer to return unused tickets.`;
 }
 
-/** The text of a queued message, by its kind. */
-export function messageText(kind: MessageKind, payload: MessagePayload): string {
+/** The text of a queued message, by its kind. `receiptUrl` is only used by an order confirmation. */
+export function messageText(kind: MessageKind, payload: MessagePayload, receiptUrl: string | null = null): string {
   switch (kind) {
     case "ORDER_CONFIRMATION":
-      return orderConfirmationText(payload as OrderConfirmationPayload);
+      return orderConfirmationText(payload as OrderConfirmationPayload, receiptUrl);
     case "EVENT_CANCELLED":
       return eventCancelledText(payload as EventCancelledPayload);
     case "EVENT_RESCHEDULED":

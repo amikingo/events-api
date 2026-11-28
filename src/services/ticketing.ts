@@ -124,6 +124,7 @@ async function queueOrderConfirmation(event: EventRow, order: TicketOrderRow, co
       codes: codes.slice(part * CODES_PER_SMS, (part + 1) * CODES_PER_SMS),
       part: part + 1,
       parts,
+      reference: order.reference,
     };
     await messageOutboxRepository.create(
       { organization_id: event.organization_id, registration_id: null, order_id: order.id, kind: "ORDER_CONFIRMATION", channel: "SMS", recipient: order.buyer_mobile, payload },

@@ -752,3 +752,37 @@ right now.
 `tests/registration.service.test.ts`, `tests/ticket-type.service.test.ts` and `tests/slug-and-event-display.test.ts`;
 integration rows 111–115.
 
+## The receipt link in the order SMS (28 November 2026)
+
+The order confirmation SMS has the line `Receipt: {ORDER_RECEIPT_URL}/{reference}?k={key}`, for paid and free orders.
+An order sent in several messages carries it on the last one. Single registrations without an order have no receipt.
+
+**The order SMS is laid out like bookings' receipt SMS** (replacing the one-line English text of Phase 7):
+
+```
+Dear Customer,
+welcome to Selam Events! Your 2 tickets for Jazz Night on Sun, Nov 29, 2026 / እሑድ, ኅዳር 20, 2019 ዓ.ም., at 09:00 AM (Morning) / 03:00 ጧት are confirmed.
+Order: ABCDE23456.
+Codes: K7M2Q9XP, M2Q9XPK7.
+Receipt: https://events.example/r/ABCDE23456?k=…
+Please arrive on time.
+```
+
+The Amharic makes it a Unicode SMS (67 characters per part): about 5 parts, against 2 before. The daily and per-phone
+limits count messages, not parts. The registration, cancellation and reschedule messages are unchanged.
+
+- **Setting:** `ORDER_RECEIPT_URL`, events-web's receipt page (`https://events.example/r`). Unset: no link.
+- **The key** is an HMAC of the order reference (80 bits), signed with a key derived from `APP_AUTH_TOKEN`. Nothing
+  is stored and there is no migration. Changing `APP_AUTH_TOKEN` makes old links stop opening; they don't expire
+  otherwise. It is not the order token: it only reads the receipt.
+- The key is a query parameter, as in bookings, because some SMS apps cut a link at a `#`. The web server's access
+  log therefore sees it; the page sends it to the API in `X-Receipt-Key`, which the API's request logs redact.
+- **The link is made when the SMS is sent**, by the API whose outbox worker sends it, so a message queued by a local
+  API against the shared database still links to the deployed site. Messages queued before this have no reference and
+  go out without a link.
+- **`GET /v1/public/receipts/{reference}`** (read only, 120 a minute per IP): organizer, event and venue, lines by
+  ticket type and price, total, when and how it was paid (with a test-key mark), a masked mobile, and how many tickets
+  were cancelled since. No ticket codes, holder names or internal ids. Orders waiting for payment or expired unpaid are
+  404, like a wrong key.
+- The link is about 70 characters of the message.
+

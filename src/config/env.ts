@@ -109,6 +109,15 @@ const EnvSchema = z.object({
   PAYMENT_HOLD_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
   PAYMENT_WORKER_ENABLED: z.stringbool().default(true),
   PAYMENT_POLL_INTERVAL_MS: z.coerce.number().int().min(5000).max(600_000).default(60_000),
+
+  // The receipt link in the order confirmation SMS: events-web's receipt page, e.g. https://events.example/r. The
+  // order reference and its key are added (…/r/{reference}?k={key}). Unset: the SMS carries no link.
+  ORDER_RECEIPT_URL: z
+    .string()
+    .trim()
+    .refine((value) => /^https?:\/\//i.test(value), "must be an http(s) address")
+    .refine((value) => !/[?#{}]/.test(value), "must be a plain address, without ?, # or placeholders")
+    .optional(),
 }).superRefine((value, ctx) => {
   if (value.SMS_DELIVERY !== "afromessage") return;
   for (const key of ["PLATFORM_SMS_AFROMESSAGE_TOKEN", "PLATFORM_SMS_AFROMESSAGE_FROM_ID", "PLATFORM_SMS_SENDER"] as const) {

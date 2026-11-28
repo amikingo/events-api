@@ -1,0 +1,61 @@
+import { maskPhone } from "../clients/sms/sms-sender.js";
+import type { OrderPaymentRow } from "../models/order-payment.js";
+import type { OrderStatus, TicketOrderRow } from "../models/ticket-order.js";
+import type { RegistrationWithDetails } from "../repositories/registration.repository.js";
+import { multiplyAmount } from "../utils/money.js";
+
+/**
+ * What a receipt link shows: who sold what, for how much, and how it was paid. Anyone the SMS is forwarded to can
+ * open it, so it never carries a ticket code, a holder's name, the whole phone number or an internal id.
+ */
+export type ReceiptDto = {
+  reference: string;
+  status: OrderStatus;
+  total_amount: string;
+  currency: string;
+  ordered_at: Date;
+  /** When Cheche Pay's payment was confirmed; null for a free order. */
+  paid_at: Date | null;
+  /** null for a free order. `test` marks a payment made with a test key: no money moved. */
+  payment: { provider: "CHECHE_PAY"; transaction_id: string | null; test: boolean } | null;
+  /** Masked: "+2519****4567". */
+  buyer_mobile: string | null;
+  organization: { name: string };
+  event: { name: string; starts_at: Date | null; timezone: string; venue: { name: string; city: string | null } | null };
+  /** One line per ticket type and price paid. */
+  items: Array<{ ticket_type: string; unit_amount: string; quantity: number; amount: string }>;
+  ticket_count: number;
+  /** Tickets cancelled since the order was made. */
+  cancelled_count: number;
+};
+
+export type ReceiptContext = Pick<ReceiptDto, "organization" | "event">;
+
+function toItems(tickets: RegistrationWithDetails[]): ReceiptDto["items"] {
+  const lines = new Map<string, { ticket_type: string; unit_amount: string; quantity: number }>();
+  for (const ticket of tickets) {
+    const key = `${ticket.ticketType.id}|${ticket.price_amount}`;
+    const line = lines.get(key);
+    if (line) line.quantity += 1;
+    else lines.set(key, { ticket_type: ticket.ticketType.name, unit_amount: ticket.price_amount, quantity: 1 });
+  }
+  return [...lines.values()].map((line) => ({ ...line, amount: multiplyAmount(line.unit_amount, line.quantity) }));
+}
+
+export function toReceiptDto(order: TicketOrderRow, tickets: RegistrationWithDetails[], payment: OrderPaymentRow | null, context: ReceiptContext): ReceiptDto {
+  return {
+    reference: order.reference,
+    status: order.status,
+    total_amount: order.total_amount,
+    currency: order.currency,
+    ordered_at: order.created_at,
+    paid_at: payment?.verified_at ?? null,
+    payment: payment ? { provider: "CHECHE_PAY", transaction_id: payment.provider_transaction_id, test: payment.key_mode === "test" } : null,
+    buyer_mobile: order.buyer_mobile === null ? null : maskPhone(order.buyer_mobile),
+    organization: context.organization,
+    event: context.event,
+    items: toItems(tickets),
+    ticket_count: tickets.length,
+    cancelled_count: tickets.filter((ticket) => ticket.status === "CANCELLED").length,
+  };
+}

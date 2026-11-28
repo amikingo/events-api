@@ -7012,6 +7012,51 @@
         }
       }
     },
+    "/v1/public/receipts/{reference}": {
+      "get": {
+        "summary": "The receipt behind the link in the order confirmation SMS, with the link's key in X-Receipt-Key: organizer, event, venue, lines, total, payment and a masked mobile. Never a ticket code or a holder's name",
+        "description": "A wrong key, an unknown reference and an order waiting for payment or expired unpaid all answer 404. Errors: 400 validation_error, 404, 429 rate_limited.",
+        "tags": [
+          "Public"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-HJKMNP-Z2-9]{8,10}$"
+            }
+          },
+          {
+            "name": "X-Receipt-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{20}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/payments/cheche/webhook/{organizationId}": {
       "post": {
         "summary": "Phase 7 step 3b: Cheche Pay v2's webhook for one organizer (as bookings). The body only names data.tx_ref; its state always comes from merchant-verify with the organizer's key: SUCCEEDED for the stored amount issues the tickets once",

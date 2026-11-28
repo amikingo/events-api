@@ -29,6 +29,8 @@ export type OrderConfirmationPayload = {
   codes: string[];
   part: number;
   parts: number;
+  /** The order's reference, for its receipt link; absent on messages queued before receipts. */
+  reference?: string;
 };
 
 /**
