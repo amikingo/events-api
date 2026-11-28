@@ -774,15 +774,16 @@ limits count messages, not parts. The registration, cancellation and reschedule 
 - **Setting:** `ORDER_RECEIPT_URL`, events-web's receipt page (`https://events.example/r`). Unset: no link.
 - **The key** is an HMAC of the order reference (80 bits), signed with a key derived from `APP_AUTH_TOKEN`. Nothing
   is stored and there is no migration. Changing `APP_AUTH_TOKEN` makes old links stop opening; they don't expire
-  otherwise. It is not the order token: it only reads the receipt.
-- The key is a query parameter, as in bookings, because some SMS apps cut a link at a `#`. The web server's access
-  log therefore sees it; the page sends it to the API in `X-Receipt-Key`, which the API's request logs redact.
+  otherwise. It is not the order token: it only reads the receipt (it can't pay or change anything).
+- The key is a query parameter, as in bookings, because some SMS apps cut a link at a `#`. nginx therefore doesn't
+  log `/r/`; the page sends the key to the API in `X-Receipt-Key`, which the API's request logs redact.
 - **The link is made when the SMS is sent**, by the API whose outbox worker sends it, so a message queued by a local
   API against the shared database still links to the deployed site. Messages queued before this have no reference and
   go out without a link.
 - **`GET /v1/public/receipts/{reference}`** (read only, 120 a minute per IP): organizer, event and venue, lines by
-  ticket type and price, total, when and how it was paid (with a test-key mark), a masked mobile, and how many tickets
-  were cancelled since. No ticket codes, holder names or internal ids. Orders waiting for payment or expired unpaid are
-  404, like a wrong key.
+  ticket type and price, total, when and how it was paid (with a test-key mark), a masked mobile, how many tickets
+  were cancelled since, and each ticket with its holder's name and, while `CONFIRMED`, its code. **Whoever has the
+  link can use the tickets**, as with the codes in the SMS. No phone numbers in full, contact details or internal ids.
+  Orders waiting for payment or expired unpaid are 404, like a wrong key.
 - The link is about 70 characters of the message.
 

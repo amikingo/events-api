@@ -7014,7 +7014,7 @@
     },
     "/v1/public/receipts/{reference}": {
       "get": {
-        "summary": "The receipt behind the link in the order confirmation SMS, with the link's key in X-Receipt-Key: organizer, event, venue, lines, total, payment and a masked mobile. Never a ticket code or a holder's name",
+        "summary": "The receipt behind the link in the order confirmation SMS, with the link's key in X-Receipt-Key: organizer, event, venue, lines, total, payment, a masked mobile and the tickets (a code only while CONFIRMED)",
         "description": "A wrong key, an unknown reference and an order waiting for payment or expired unpaid all answer 404. Errors: 400 validation_error, 404, 429 rate_limited.",
         "tags": [
           "Public"

@@ -84,7 +84,7 @@ test("sending adds the link for an order that has a reference, and none for olde
   assert.doesNotMatch(texts[1] as string, /Receipt/);
 });
 
-test("a receipt shows the sale and payment, and never a code, a name, the whole mobile or an id", async () => {
+test("a receipt shows the sale, the payment and the tickets, and never the whole mobile or an id", async () => {
   arrange();
   const receipt = await receiptService.getReceipt(REFERENCE, receiptLink.keyFor(REFERENCE));
   assert.deepEqual(receipt.items, [{ ticket_type: ticketTypeRow().name, unit_amount: "500.00", quantity: 2, amount: "1000.00" }]);
@@ -92,7 +92,16 @@ test("a receipt shows the sale and payment, and never a code, a name, the whole 
   assert.deepEqual(receipt.payment, { provider: "CHECHE_PAY", transaction_id: "TXN-1", test: true });
   assert.equal(receipt.event.venue?.name, venueRow().name);
   const text = JSON.stringify(receipt);
-  for (const secret of [registrationRow().code as string, personRow().first_name, "+251911234567", IDS.orgA, IDS.registration]) {
+  assert.deepEqual(
+    receipt.tickets.map((t) => [t.code, t.status, t.holder?.first_name]),
+    [
+      [registrationRow().code, "CONFIRMED", personRow().first_name],
+      [null, "CANCELLED", personRow().first_name],
+    ],
+    "a cancelled ticket keeps its row without a code",
+  );
+  assert.deepEqual([receipt.organization.slug, receipt.event.slug], [organizationRow().slug, eventRow().slug]);
+  for (const secret of ["+251911234567", IDS.orgA, IDS.registration]) {
     assert.ok(!text.includes(secret), `leaked ${secret}`);
   }
 });

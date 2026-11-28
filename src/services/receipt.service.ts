@@ -24,8 +24,8 @@ async function getReceipt(reference: string, key: string): Promise<ReceiptDto> {
   const tickets = await registrationRepository.listByOrder(order.organization_id, order.event_id, order.id);
   const payment = await orderPaymentRepository.findByOrder(order.organization_id, order.id);
   return toReceiptDto(order, tickets, payment, {
-    organization: { name: organization.name },
-    event: { name: event.name, starts_at: event.starts_at, timezone: event.timezone, venue: venue ? { name: venue.name, city: venue.city } : null },
+    organization: { name: organization.name, slug: organization.slug },
+    event: { name: event.name, slug: event.slug, starts_at: event.starts_at, timezone: event.timezone, venue: venue ? { name: venue.name, city: venue.city } : null },
   });
 }
 
