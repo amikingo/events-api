@@ -1,10 +1,12 @@
 import type { Transaction } from "sequelize";
 import {
   AlreadyRegisteredError,
+  BatchTicketNotChangeableError,
   CapacityReachedError,
   IdempotencyKeyReusedError,
   InvalidEventStateError,
   NotFoundError,
+  OnlineSalesClosedError,
   PaymentRequiredError,
   PersonInactiveError,
   RegistrationCancelledError,
@@ -54,6 +56,7 @@ import type {
 } from "../validators/registration.js";
 import { ensureFound, runTransaction } from "./helpers.js";
 import { paymentCaseService } from "./payment-case.service.js";
+import { ticketBatchService } from "./ticket-batch.service.js";
 import { ticketing } from "./ticketing.js";
 
 /**
@@ -278,6 +281,8 @@ async function registerInTransaction(input: RegisterInput, transaction: Transact
 
   const event = ensureFound(await eventRepository.findByOrganizationAndId(organizationId, eventId, { transaction, lock: true }), "Event not found");
   ticketing.assertTakingRegistrations(event, now);
+  // Paper-only events: the public form is closed too (staff entries still work).
+  if (source === "PUBLIC" && !event.online_sales) throw new OnlineSalesClosedError();
   await ticketing.releaseExpiredHolds(event, now, transaction);
   const ticketType = await lockTicketType(input, transaction);
   const person = await resolvePerson(input, transaction);
@@ -299,9 +304,11 @@ async function registerInTransaction(input: RegisterInput, transaction: Transact
   await assertPlaceAvailable(event, ticketType, transaction);
   // Phase 7: the purchase limit. A new ticket's buyer is the guest (the account's verified mobile when signed in);
   // a reactivated one counts against the buyer of the order it came with.
-  const order = existing
-    ? ensureFound(await ticketOrderRepository.findByEventAndId(organizationId, eventId, existing.order_id, { transaction }), "Order not found")
-    : null;
+  // A person's ticket always belongs to an order (printed tickets have no holder).
+  const order =
+    existing && existing.order_id !== null
+      ? ensureFound(await ticketOrderRepository.findByEventAndId(organizationId, eventId, existing.order_id, { transaction }), "Order not found")
+      : null;
   const buyerMobile = order ? order.buyer_mobile : person.phone === null ? null : normalizeEthiopianMobile(person.phone);
   await ticketing.assertBuyerAllowance(event, buyerMobile, 1, transaction, mobileField(input, order !== null));
 
@@ -422,11 +429,12 @@ async function registerOnce(input: RegisterInput, submission: SubmissionRequest,
  */
 async function confirmationsOf(
   organizationId: string,
-  rows: ReadonlyArray<{ id: string; order_id: string }>,
+  rows: ReadonlyArray<{ id: string; order_id: string | null }>,
   options: { transaction: Transaction | null } = { transaction: null },
 ): Promise<Map<string, NonNullable<ConfirmationDto>>> {
   const own = await messageOutboxRepository.latestByRegistrations(organizationId, rows.map((row) => row.id), options);
-  const withoutOwn = rows.filter((row) => !own.has(row.id));
+  // A printed ticket has no order and was never sent by SMS.
+  const withoutOwn = rows.filter((row): row is { id: string; order_id: string } => !own.has(row.id) && row.order_id !== null);
   const byOrder = await messageOutboxRepository.latestByOrders(organizationId, [...new Set(withoutOwn.map((row) => row.order_id))], options);
   const result = new Map<string, NonNullable<ConfirmationDto>>(own);
   for (const row of withoutOwn) {
@@ -481,6 +489,7 @@ async function reactivateUnnamedTicket(event: EventRow, registration: Registrati
   );
   assertNotPaidBefore(registration, ticketType);
   await assertPlaceAvailable(event, ticketType, transaction);
+  if (registration.order_id === null) throw new BatchTicketNotChangeableError("A returned printed ticket stays void: print a new batch instead", { registration_id: registration.id });
   const order = ensureFound(await ticketOrderRepository.findByEventAndId(event.organization_id, event.id, registration.order_id, { transaction }), "Order not found");
   await ticketing.assertBuyerAllowance(event, order.buyer_mobile, 1, transaction, "registration");
   await registrationRepository.updateByEventAndId(
@@ -515,6 +524,10 @@ async function changeRegistrationStatus(
       throw new TicketNotIssuedError(undefined, { registration_id: registration.id, status: registration.status });
     }
     if (registration.status === target) return toDto(organizationId, eventId, registrationId, transaction);
+    // A returned (or event-voided) printed ticket stays void: its code may be in someone's hands.
+    if (target === "CONFIRMED" && registration.batch_id !== null) {
+      throw new BatchTicketNotChangeableError("A returned printed ticket stays void: print a new batch instead", { registration_id: registration.id });
+    }
 
     if (target === "CONFIRMED" && registration.person_id === null) {
       await reactivateUnnamedTicket(event, registration, actorId, transaction);
@@ -556,6 +569,14 @@ async function applyReturn(event: EventRow, registration: RegistrationRow, actor
   if (event.status !== "PUBLISHED" && event.status !== "CLOSED") {
     throw new InvalidEventStateError(`Registrations of a ${event.status} event can't be cancelled`, { status: event.status });
   }
+  // A printed ticket given back is an unsold return: voided and counted as returned, with no refund case (issuing its
+  // batch recorded no payment).
+  if (registration.batch_id !== null) {
+    await ticketBatchService.voidPrintedTicket(event, registration, actorId, transaction);
+    return null;
+  }
+  const orderId = registration.order_id;
+  if (orderId === null) throw new Error("A ticket without a batch always belongs to an order");
   await registrationRepository.updateByEventAndId(
     event.organization_id,
     event.id,
@@ -564,12 +585,12 @@ async function applyReturn(event: EventRow, registration: RegistrationRow, actor
     { transaction },
   );
   if (isZeroAmount(registration.price_amount)) return null;
-  const payment = await orderPaymentRepository.findByOrder(event.organization_id, registration.order_id, { transaction });
+  const payment = await orderPaymentRepository.findByOrder(event.organization_id, orderId, { transaction });
   return paymentCaseService.openForReturn(
     {
       organizationId: event.organization_id,
       eventId: event.id,
-      orderId: registration.order_id,
+      orderId,
       orderPaymentId: payment?.id ?? null,
       registrationId: registration.id,
       amount: registration.price_amount,
@@ -642,6 +663,10 @@ async function changeRegistrationTicketType(
       throw new TicketNotIssuedError(undefined, { registration_id: registration.id, status: registration.status });
     }
     if (registration.status !== "CONFIRMED") throw new RegistrationCancelledError(undefined, { registration_id: registration.id });
+    // A printed ticket keeps its batch's ticket type and face value.
+    if (registration.batch_id !== null) {
+      throw new BatchTicketNotChangeableError("A printed ticket keeps the ticket type of its batch", { registration_id: registration.id, batch_id: registration.batch_id });
+    }
     if (registration.ticket_type_id === target.id) {
       return { registration: await toDto(organizationId, eventId, registrationId, transaction), changed: false };
     }

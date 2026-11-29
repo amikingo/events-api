@@ -67,6 +67,7 @@ test("public shapes carry only visitor fields: no client, staff, internal ids or
     "display_status",
     "ends_at",
     "name",
+    "online_sales",
     "organization",
     "registration_open",
     "slug",
@@ -136,4 +137,17 @@ test("Phase 11: the public page shows each type's price right now and when it ch
     ["GA", "700.00", false, ends],
     ["FREE", "0.00", true, null],
   ]);
+});
+
+test("a paper-only event keeps its public page but shows online sales as closed", () => {
+  const row: PublicEventRow = {
+    ...eventRow({ status: "PUBLISHED", visibility: "PUBLIC", published_at: new Date("2026-11-01T00:00:00Z"), online_sales: false }),
+    organization: { name: "Selam Events", slug: "selam-events" },
+    venue: null,
+    coverFile: null,
+  };
+  const now = new Date("2027-01-15T00:00:00Z");
+  const detail = toPublicEventDetail(row, [ticketTypeRow()], now);
+  assert.deepEqual([detail.online_sales, detail.registration_open], [false, false]);
+  assert.deepEqual([toPublicEventDetail({ ...row, online_sales: true }, [ticketTypeRow()], now).registration_open], [true]);
 });

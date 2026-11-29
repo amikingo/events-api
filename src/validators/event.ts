@@ -82,6 +82,8 @@ const eventFields = {
   registration_mode: z.enum(["QUICK", "DETAILED"] as const satisfies readonly RegistrationMode[]).optional(),
   holder_fields: holderFieldsSchema.optional(),
   purchase_limit_per_mobile: purchaseLimitSchema,
+  /** Default true. False is paper only: new public checkout is closed; staff orders and printed batches still work. */
+  online_sales: z.boolean().optional(),
 };
 
 /** New events start as DRAFT with visibility UNLISTED unless PUBLIC is chosen; General Admission is added. */

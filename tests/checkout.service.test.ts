@@ -5,6 +5,7 @@ import {
   CapacityReachedError,
   IdempotencyKeyReusedError,
   NotFoundError,
+  OnlineSalesClosedError,
   PaidSalesUnavailableError,
   PurchaseLimitReachedError,
   RegistrationClosedError,
@@ -422,4 +423,12 @@ test("Phase 11: a retry with the same key after the price changed returns the or
   assert.deepEqual([replay.outcome, replay.order.total_amount], ["REPLAYED", "1000.00"]);
   assert.equal(calls.windows.mock.callCount(), 0, "nothing is priced again");
   assert.equal(calls.createOrder.mock.callCount(), 0);
+});
+
+test("a paper-only event takes no new online order, before anything is written; staff orders still work", async () => {
+  const calls = arrange({ event: eventRow({ ...PUBLISHED, registration_mode: "QUICK", online_sales: false }) });
+  await assert.rejects(checkoutService.checkoutInTransaction(quick([{ ticketTypeCode: "GA", quantity: 1 }]), FAKE_TX), OnlineSalesClosedError);
+  assert.deepEqual([calls.createOrder.mock.callCount(), calls.createTicket.mock.callCount()], [0, 0]);
+  await checkoutService.checkoutInTransaction(quick([{ ticketTypeId: GA.id, quantity: 1 }], { source: "STAFF", actorId: IDS.user }), FAKE_TX);
+  assert.equal(calls.createTicket.mock.callCount(), 1);
 });

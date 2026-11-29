@@ -290,3 +290,20 @@ Tenant-scoped metadata for stored files; uploading arrives in 3d.
 - `venue_location` (new, `20261212000000`): `organization_id`, `venue_id`, `latitude`, `longitude`, audit columns.
   - **keys:** `uq_venue_location_organization_id_id`, `uq_venue_location_organization_venue`, tenant composite
     `fk_venue_location_venue` (cascade); **checks:** `ck_venue_location_latitude`, `ck_venue_location_longitude`.
+
+### Printed ticket batches
+- `ticket_batch` (new, `20261213000000`): one printed batch of an event.
+  - **columns:** `organization_id`, `event_id`, `ticket_type_id`, `number` (1, 2, 3… per event), `quantity`,
+    `price_amount`, `currency`, `issued_by`, `issued_at`, `idempotency_key`, `request_hash`, timestamps;
+  - **keys:** `uq_ticket_batch_organization_id_id`, `uq_ticket_batch_organization_event_id`,
+    `uq_ticket_batch_event_number`, `uq_ticket_batch_organization_key`; tenant composite FKs
+    `fk_ticket_batch_organization_event` and `fk_ticket_batch_organization_event_ticket_type`;
+  - **checks:** `ck_ticket_batch_number_positive`, `_quantity_range` (1 to 500), `_price_non_negative`, `_currency_format`.
+- `registration` (`20261213000001`): `batch_id` (tenant composite FK `fk_registration_organization_event_batch`,
+  `idx_registration_batch`); `order_id` becomes nullable; `ck_registration_order_or_batch` (exactly one of the two).
+  `down()` fails while printed tickets exist.
+- `ticket_batch_return` (new, `20261213000002`): `organization_id`, `event_id`, `batch_id`, `registration_id`,
+  `returned_by`, `returned_at`, `created_at`. **keys:** `uq_ticket_batch_return_registration` (a code is returned once),
+  tenant composite FKs to the batch and the registration, `idx_ticket_batch_return_batch`.
+- `event.online_sales` (`20261213000003`): boolean, default true; false closes new public checkout (paper only).
+- See `docs/ticket-batches.md`.

@@ -14,7 +14,8 @@ const issuedCode = (code: string | null): string => code ?? "";
 
 /**
  * A guest-list entry for staff: the ticket, the holder's contact summary and the ticket type. Since Phase 7 `person`
- * is null for an unnamed QUICK ticket, and every entry names its order (reference and buyer mobile) and its price.
+ * is null for an unnamed QUICK ticket, and an entry names its order (reference and buyer mobile) and its price. A
+ * printed ticket has no order (`order` null) and names its batch instead (`batch`).
  */
 export type RegistrationDto = {
   id: string;
@@ -27,7 +28,9 @@ export type RegistrationDto = {
   cancelled_at: Date | null;
   person: { id: string; first_name: string; last_name: string | null; phone: string | null; email: string | null; affiliation_name: string | null } | null;
   ticket_type: { id: string; code: string; name: string };
-  order: { id: string; reference: string; buyer_mobile: string | null };
+  order: { id: string; reference: string; buyer_mobile: string | null } | null;
+  /** The printed batch the ticket came from; null for a ticket of an order. */
+  batch: { id: string; number: number } | null;
   price: { amount: string; currency: string };
   /** The privacy notice the public form showed (null for staff entries). */
   privacy_notice: { version: string; shown_at: Date } | null;
@@ -63,7 +66,8 @@ export function toRegistrationDto(row: RegistrationWithDetails, confirmation: Co
         }
       : null,
     ticket_type: { id: row.ticketType.id, code: row.ticketType.code, name: row.ticketType.name },
-    order: { id: row.order.id, reference: row.order.reference, buyer_mobile: row.order.buyer_mobile },
+    order: row.order ? { id: row.order.id, reference: row.order.reference, buyer_mobile: row.order.buyer_mobile } : null,
+    batch: row.batch ? { id: row.batch.id, number: row.batch.number } : null,
     price: { amount: row.price_amount, currency: row.currency },
     privacy_notice:
       row.privacy_notice_version !== null && row.privacy_notice_shown_at !== null

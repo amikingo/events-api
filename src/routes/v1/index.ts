@@ -21,6 +21,7 @@ import { registrationsRouter } from "./registrations.js";
 import { organizationRoleTemplatesRouter, roleTemplatesRouter } from "./role-templates.js";
 import { rolesRouter } from "./roles.js";
 import { staffAssignmentsRouter } from "./staff-assignments.js";
+import { ticketBatchesRouter } from "./ticket-batches.js";
 import { ticketDesignRouter } from "./ticket-design.js";
 import { ticketTypesRouter } from "./ticket-types.js";
 import { venuesRouter } from "./venues.js";
@@ -39,6 +40,7 @@ router.use("/organizations/:organizationId/events/:eventId/ticket-design", ticke
 router.use("/organizations/:organizationId/events/:eventId/registrations", registrationsRouter);
 router.use("/organizations/:organizationId/events/:eventId/check-ins", checkInsRouter); // Phase 8: the door
 router.use("/organizations/:organizationId/events/:eventId/orders", ordersRouter);
+router.use("/organizations/:organizationId/events/:eventId/ticket-batches", ticketBatchesRouter); // printed tickets
 router.use("/organizations/:organizationId/cheche-pay", chechePayCredentialsRouter); // platform scope: where the money goes
 router.use("/organizations/:organizationId/payment-cases", paymentCasesRouter); // Phase 8: refunds and payment issues
 router.use("/organizations/:organizationId/persons", personsRouter);

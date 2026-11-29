@@ -21,15 +21,19 @@ export type RegistrationSource = (typeof REGISTRATION_SOURCES)[number];
  * One ticket: a place at one event (spec §8). One row per (organization, event, person) when the holder is known:
  * cancelling frees the place and registering the same person again reactivates the row (same code). Only CONFIRMED
  * rows consume capacity. `registered_by` is the staff member for STAFF entries and empty for PUBLIC ones.
- * Since Phase 7 every ticket belongs to an order (`order_id`) and keeps its price at checkout; a QUICK ticket has no
- * holder profile (`person_id` null).
+ * Since Phase 7 an online or staff ticket belongs to an order (`order_id`) and keeps its price at checkout; a QUICK
+ * ticket has no holder profile (`person_id` null). A printed ticket belongs to a batch instead (`batch_id`, no order,
+ * no person): exactly one of the two is set (ck_registration_order_or_batch).
  */
 export class Registration extends Model<InferAttributes<Registration>, InferCreationAttributes<Registration>> {
   declare id: CreationOptional<string>;
   declare organization_id: string;
   declare event_id: string;
   declare person_id: string | null;
-  declare order_id: string;
+  /** null for a printed ticket (it belongs to a batch instead). */
+  declare order_id: string | null;
+  /** The printed batch this ticket came from; null for a ticket of an order. */
+  declare batch_id: CreationOptional<string | null>;
   declare ticket_type_id: string;
   declare status: RegistrationStatus;
   declare source: RegistrationSource;
@@ -63,7 +67,8 @@ Registration.init(
     organization_id: { type: DataTypes.UUID, allowNull: false },
     event_id: { type: DataTypes.UUID, allowNull: false },
     person_id: { type: DataTypes.UUID, allowNull: true },
-    order_id: { type: DataTypes.UUID, allowNull: false },
+    order_id: { type: DataTypes.UUID, allowNull: true },
+    batch_id: { type: DataTypes.UUID, allowNull: true },
     ticket_type_id: { type: DataTypes.UUID, allowNull: false },
     status: { type: DataTypes.STRING(20), allowNull: false },
     source: { type: DataTypes.STRING(20), allowNull: false },

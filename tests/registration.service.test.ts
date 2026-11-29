@@ -3,10 +3,12 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import type { Transaction } from "sequelize";
 import {
   AlreadyRegisteredError,
+  BatchTicketNotChangeableError,
   CapacityReachedError,
   IdempotencyKeyReusedError,
   InvalidEventStateError,
   NotFoundError,
+  OnlineSalesClosedError,
   PaymentRequiredError,
   PersonInactiveError,
   PurchaseLimitReachedError,
@@ -33,6 +35,7 @@ import { registrationRepository } from "../src/repositories/registration.reposit
 import { submissionKeyRepository } from "../src/repositories/submission-key.repository.js";
 import { orderPaymentRepository } from "../src/repositories/order-payment.repository.js";
 import { ticketAdmissionRepository } from "../src/repositories/ticket-admission.repository.js";
+import { ticketBatchRepository } from "../src/repositories/ticket-batch.repository.js";
 import { ticketOrderRepository } from "../src/repositories/ticket-order.repository.js";
 import { ticketTypePriceWindowRepository } from "../src/repositories/ticket-type-price-window.repository.js";
 import { ticketTypeRepository } from "../src/repositories/ticket-type.repository.js";
@@ -960,4 +963,61 @@ test("Phase 11: a guest can't be moved onto a type whose price is positive right
   const update = mock.method(registrationRepository, "updateByEventAndId", async () => registrationRow());
   await assert.rejects(registrationService.changeRegistrationTicketType(IDS.orgA, IDS.event, IDS.registration, "vip-id", IDS.user), PaymentRequiredError);
   assert.equal(update.mock.callCount(), 0);
+});
+
+// --- Printed ticket batches ------------------------------------------------------------------------------
+
+const PRINTED = { person_id: null, order_id: null, batch_id: "batch-1", price_amount: "500.00" };
+
+test("returning a printed ticket from the guest list is an unsold return: voided, counted as returned, no refund case", async () => {
+  const calls = arrangeStatus(registrationRow(PRINTED));
+  const createReturn = mock.method(ticketBatchRepository, "createReturn", async (values: Record<string, unknown>) => ({ id: "return-1", ...values }) as never);
+  const result = await registrationService.returnRegistration(IDS.orgA, IDS.event, IDS.registration, IDS.user);
+  assert.deepEqual([result.outcome, result.refund_case], ["RETURNED", null]);
+  assert.deepEqual(calls.calls.filter((call) => call.endsWith(":lock")), ["event:lock", "ticket_type:lock", "registration:lock"]);
+  assert.equal(calls.update.mock.calls[0]?.arguments[3]?.status, "CANCELLED");
+  assert.deepEqual(createReturn.mock.calls[0]?.arguments[0], { organization_id: IDS.orgA, event_id: IDS.event, batch_id: "batch-1", registration_id: IDS.registration, returned_by: IDS.user });
+  assert.equal(calls.openReturn.mock.callCount(), 0, "issuing a batch recorded no payment, so nothing to refund");
+  assert.equal(calls.findPayment.mock.callCount(), 0);
+});
+
+test("a printed ticket used at the door can't be returned from the guest list either", async () => {
+  const calls = arrangeStatus(registrationRow(PRINTED), { admission: {} });
+  const createReturn = mock.method(ticketBatchRepository, "createReturn", async () => ({}) as never);
+  await assert.rejects(registrationService.returnRegistration(IDS.orgA, IDS.event, IDS.registration, IDS.user), TicketAlreadyUsedError);
+  assert.equal(calls.update.mock.callCount(), 0);
+  assert.equal(createReturn.mock.callCount(), 0);
+});
+
+test("a returned printed ticket stays void: it can't be brought back; a printed ticket can't change ticket type", async () => {
+  const calls = arrangeStatus(registrationRow({ ...PRINTED, status: "CANCELLED", cancelled_at: new Date() }));
+  await assert.rejects(registrationService.changeRegistrationStatus(IDS.orgA, IDS.event, IDS.registration, "CONFIRMED", IDS.user), BatchTicketNotChangeableError);
+  assert.equal(calls.update.mock.callCount(), 0);
+  resetTransaction();
+
+  const vip = ticketTypeRow({ id: "vip", code: "VIP", name: "VIP" });
+  const move = arrangeStatus(registrationRow(PRINTED), { ticketTypes: [ticketTypeRow(), vip] });
+  await assert.rejects(registrationService.changeRegistrationTicketType(IDS.orgA, IDS.event, IDS.registration, "vip", IDS.user), BatchTicketNotChangeableError);
+  assert.equal(move.update.mock.callCount(), 0);
+});
+
+test("a paper-only event closes the public form, before anything is written; staff entry still works", async () => {
+  const closed = arrange({ event: eventRow({ ...PUBLISHED, online_sales: false }) });
+  await assert.rejects(
+    registrationService.registerInTransaction(
+      { organizationId: IDS.orgA, eventId: IDS.event, guest: { person: NEW_GUEST }, source: "PUBLIC", actorId: null },
+      FAKE_TX,
+    ),
+    OnlineSalesClosedError,
+  );
+  assert.equal(closed.create.mock.callCount(), 0);
+  resetTransaction();
+
+  const staff = arrange({ event: eventRow({ ...PUBLISHED, online_sales: false }) });
+  const result = await registrationService.registerInTransaction(
+    { organizationId: IDS.orgA, eventId: IDS.event, guest: { person: NEW_GUEST }, source: "STAFF", actorId: IDS.user },
+    FAKE_TX,
+  );
+  assert.equal(result.outcome, "CREATED");
+  assert.equal(staff.create.mock.callCount(), 1);
 });

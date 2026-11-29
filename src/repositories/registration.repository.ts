@@ -1,10 +1,11 @@
 import { col, fn, Op, type CreationAttributes, type WhereOptions } from "sequelize";
 import type { EventRow } from "../models/event.js";
-import { AppEvent, Organization, Person, Registration, TicketAdmission, TicketOrder, TicketType } from "../models/index.js";
+import { AppEvent, Organization, Person, Registration, TicketAdmission, TicketBatch, TicketBatchReturn, TicketOrder, TicketType } from "../models/index.js";
 import type { OrganizationRow } from "../models/organization.js";
 import type { PersonRow } from "../models/person.js";
 import type { RegistrationRow, RegistrationStatus } from "../models/registration.js";
 import type { TicketAdmissionRow } from "../models/ticket-admission.js";
+import type { TicketBatchRow } from "../models/ticket-batch.js";
 import type { TicketOrderRow } from "../models/ticket-order.js";
 import type { TicketTypeRow } from "../models/ticket-type.js";
 import { toPlain, toPlainList } from "../utils/sequelize.js";
@@ -34,6 +35,7 @@ const attributes = [
   "consent_version",
   "consented_at",
   "order_id",
+  "batch_id",
   "price_amount",
   "currency",
   "created_at",
@@ -47,6 +49,7 @@ const TICKET_TYPE_SUMMARY = ["id", "code", "name"] as const satisfies readonly (
 const ORDER_SUMMARY = ["id", "reference", "buyer_mobile"] as const satisfies readonly (keyof TicketOrderRow)[];
 const EVENT_SUMMARY = ["id", "name", "slug", "starts_at", "ends_at", "timezone", "status"] as const satisfies readonly (keyof EventRow)[];
 const ADMISSION_SUMMARY = ["admitted_at", "admitted_by"] as const satisfies readonly (keyof TicketAdmissionRow)[];
+const BATCH_SUMMARY = ["id", "number"] as const satisfies readonly (keyof TicketBatchRow)[];
 
 export type RegistrationUpdateValues = Partial<
   Pick<RegistrationRow, "ticket_type_id" | "status" | "source" | "registered_by" | "registered_at" | "cancelled_at" | "updated_by">
@@ -54,12 +57,14 @@ export type RegistrationUpdateValues = Partial<
 
 /**
  * A guest-list row: the ticket with the holder's contact summary (null for an unnamed QUICK ticket, Phase 7), the
- * ticket type and the order it came with (reference and buyer mobile).
+ * ticket type and the order it came with (reference and buyer mobile), or for a printed ticket its batch (no order).
  */
 export type RegistrationWithDetails = RegistrationRow & {
   person: Pick<PersonRow, (typeof PERSON_SUMMARY)[number]> | null;
   ticketType: Pick<TicketTypeRow, (typeof TICKET_TYPE_SUMMARY)[number]>;
-  order: Pick<TicketOrderRow, (typeof ORDER_SUMMARY)[number]>;
+  order: Pick<TicketOrderRow, (typeof ORDER_SUMMARY)[number]> | null;
+  /** A printed ticket's batch, or null; absent where a read doesn't load it. */
+  batch?: Pick<TicketBatchRow, (typeof BATCH_SUMMARY)[number]> | null;
   /** Phase 8: the ticket's admission at the door, or null; absent where a read doesn't load it. */
   admission?: Pick<TicketAdmissionRow, (typeof ADMISSION_SUMMARY)[number]> | null;
 };
@@ -73,7 +78,9 @@ export type PersonRegistrationRow = RegistrationRow & {
 const detailIncludes = [
   { model: Person, as: "person", required: false, attributes: [...PERSON_SUMMARY] },
   { model: TicketType, as: "ticketType", required: true, attributes: [...TICKET_TYPE_SUMMARY] },
-  { model: TicketOrder, as: "order", required: true, attributes: [...ORDER_SUMMARY] },
+  // Exactly one of the two: an order (online and staff tickets) or a printed batch.
+  { model: TicketOrder, as: "order", required: false, attributes: [...ORDER_SUMMARY] },
+  { model: TicketBatch, as: "batch", required: false, attributes: [...BATCH_SUMMARY] },
   { model: TicketAdmission, as: "admission", required: false, attributes: [...ADMISSION_SUMMARY] },
 ];
 
@@ -141,6 +148,18 @@ async function findDetailsByEventAndId(
 
 async function codeExists(code: string, options: RepoOptions = {}): Promise<boolean> {
   return (await Registration.count({ where: { code }, ...txOptions(options) })) > 0;
+}
+
+/** Which of these codes are already taken, anywhere on the platform (one query for a whole printed batch). */
+async function existingCodes(codes: readonly string[], options: RepoOptions = {}): Promise<Set<string>> {
+  if (codes.length === 0) return new Set();
+  const rows = await Registration.findAll({ where: { code: [...codes] }, attributes: ["code"], ...txOptions(options) });
+  return new Set(rows.map((row) => row.code as string));
+}
+
+/** A printed batch's tickets, written at once in the caller's transaction. */
+async function createMany(values: ReadonlyArray<CreationAttributes<Registration>>, options: WriteOptions = {}): Promise<void> {
+  await Registration.bulkCreate([...values], txOptions(options));
 }
 
 /**
@@ -221,7 +240,8 @@ async function cancelByIds(organizationId: string, eventId: string, ids: readonl
 /** Phase 9: the orders of the event that hold at least one CONFIRMED ticket (the buyers told about a reschedule). */
 async function listOrderIdsWithConfirmed(organizationId: string, eventId: string, options: RepoOptions = {}): Promise<string[]> {
   const rows = (await Registration.findAll({
-    where: { organization_id: organizationId, event_id: eventId, status: "CONFIRMED" },
+    // Printed tickets have no order (and no buyer to tell).
+    where: { organization_id: organizationId, event_id: eventId, status: "CONFIRMED", order_id: { [Op.ne]: null } },
     attributes: [[fn("DISTINCT", col("order_id")), "order_id"]],
     raw: true,
     ...txOptions(options),
@@ -386,6 +406,46 @@ async function listByOrder(organizationId: string, eventId: string, orderId: str
   return toPlainList<RegistrationWithDetails>(rows);
 }
 
+/** A printed ticket with what its batch's counts and the print view need: its admission and its return, if any. */
+export type BatchTicketRow = Pick<RegistrationRow, "id" | "code" | "status" | "created_at"> & {
+  admission: Pick<TicketAdmissionRow, "admitted_at"> | null;
+  batchReturn: { returned_at: Date } | null;
+};
+
+/** The tickets of one printed batch, in the order they were printed (tenant- and event-keyed). */
+async function listByBatch(organizationId: string, eventId: string, batchId: string, options: RepoOptions = {}): Promise<BatchTicketRow[]> {
+  const rows = await Registration.findAll({
+    where: { organization_id: organizationId, event_id: eventId, batch_id: batchId },
+    attributes: ["id", "code", "status", "created_at"],
+    include: [
+      { model: TicketAdmission, as: "admission", required: false, attributes: ["admitted_at"] },
+      { model: TicketBatchReturn, as: "batchReturn", required: false, attributes: ["returned_at"] },
+    ],
+    order: [
+      ["created_at", "ASC"],
+      ["code", "ASC"],
+    ],
+    ...txOptions(options),
+  });
+  return toPlainList<BatchTicketRow>(rows);
+}
+
+/**
+ * The batch's tickets behind these codes, locked FOR UPDATE in id order (a return): the same lock a gate takes on the
+ * ticket, so a return and an admission of one ticket run one after the other.
+ */
+async function lockByBatchAndCodes(organizationId: string, eventId: string, batchId: string, codes: readonly string[], options: RepoOptions): Promise<RegistrationRow[]> {
+  if (codes.length === 0) return [];
+  const rows = await Registration.findAll({
+    where: { organization_id: organizationId, event_id: eventId, batch_id: batchId, code: [...codes] },
+    attributes: [...attributes],
+    order: [["id", "ASC"]],
+    ...txOptions(options),
+    ...lockOptions({ ...options, lock: true }),
+  });
+  return toPlainList<RegistrationRow>(rows);
+}
+
 /** Phase 7 step 3: a held ticket of a paid order becomes a CONFIRMED ticket with its code. */
 async function issueHeld(organizationId: string, eventId: string, registrationId: string, code: string, options: WriteOptions = {}): Promise<void> {
   await Registration.update(
@@ -421,6 +481,10 @@ export const registrationRepository = {
   findByEventAndPerson,
   findDetailsByEventAndId,
   codeExists,
+  existingCodes,
+  createMany,
+  listByBatch,
+  lockByBatchAndCodes,
   countConfirmedByEvent,
   countConfirmedByTicketType,
   countConfirmedPerTicketType,

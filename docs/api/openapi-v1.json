@@ -6186,7 +6186,7 @@
     "/v1/organizations/{organizationId}/events/{eventId}/check-ins": {
       "post": {
         "summary": "Phase 8: admit a ticket at the door by its code (a scanned QR, whose payload is the ticket's 8-character code, or a typed code). Online and single entry: 200 with result ADMITTED, or ALREADY_CHECKED_IN with the original time and staff",
-        "description": "Idempotency-Key required: the same request again returns its original result. Only a CONFIRMED ticket of this organization and event is admitted, once for the whole event; check-in keeps the registration and its place. Reply: { result, checked_in_at, checked_in_by, ticket { id, code, ticket_type { code, name }, holder { first_name, last_name } | null, order { reference } } }. Errors: 400 validation_error (a malformed code or key), 404 not_found (no such code at this event, including another event's or organization's), 409 ticket_not_admissible (details.status HELD, RELEASED or CANCELLED), 409 invalid_event_state (the event isn't PUBLISHED), 409 outside_admission_window (Phase 9: before doors_open_at, or starts_at when unset, or from ends_at on; details.doors_open_at, ends_at), 409 idempotency_key_reused (the key already admitted another ticket).",
+        "description": "Idempotency-Key required: the same request again returns its original result. Only a CONFIRMED ticket of this organization and event is admitted, once for the whole event; check-in keeps the registration and its place. Reply: { result, checked_in_at, checked_in_by, ticket { id, code, ticket_type { code, name }, holder { first_name, last_name } | null, order { reference } | null, batch { number } | null } } (a printed ticket has no order and names its batch). Errors: 400 validation_error (a malformed code or key), 404 not_found (no such code at this event, including another event's or organization's), 409 ticket_not_admissible (details.status HELD, RELEASED or CANCELLED), 409 invalid_event_state (the event isn't PUBLISHED), 409 outside_admission_window (Phase 9: before doors_open_at, or starts_at when unset, or from ends_at on; details.doors_open_at, ends_at), 409 idempotency_key_reused (the key already admitted another ticket).",
         "tags": [
           "Registrations"
         ],
@@ -6357,6 +6357,342 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/events/{eventId}/ticket-batches": {
+      "post": {
+        "summary": "Printed tickets: set aside places of one ticket type as a batch of paper tickets (Idempotency-Key required). 201 with the batch; the same key and body again returns it with 200",
+        "description": "Body: { ticket_type_id, quantity (1-500), price_amount? }. price_amount is the face value printed on every ticket, in the ticket type's currency (\"0\" is free); left out, the price a new order pays now (a scheduled window counts). Each ticket is CONFIRMED at once with its own code from the platform-wide code space and takes one place against the event and the ticket type (existing tickets and active holds counted). No buyer, order, payment, receipt or SMS; the per-mobile purchase limit doesn't apply. Allowed for DRAFT and PUBLISHED events that haven't ended; the online sales window doesn't apply. Reply: { id, event_id, number, ticket_type { id, code, name }, price { amount, currency }, quantity, issued_by, issued_at, counts { issued, returned, scanned, outstanding } } (no codes). Errors: 400 validation_error, 404 unknown event or ticket type, 409 holder_details_required (the event requires attendee details: details.required; register each guest first), 409 invalid_event_state (CLOSED, CANCELLED or ended), 409 ticket_type_inactive, 409 capacity_reached (details.scope, remaining), 409 idempotency_key_reused.",
+        "tags": [
+          "Printed tickets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketBatchCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Printed tickets: the event's batches, newest first, each with its issued, returned and scanned counts (no codes)",
+        "description": "Each row: { id, event_id, number, ticket_type { id, code, name }, price { amount, currency }, quantity, issued_by, issued_at, counts { issued, returned, scanned, outstanding } }. issued: tickets printed; returned: unsold tickets given back; scanned: first admissions at the door; outstanding: neither returned nor scanned yet.",
+        "tags": [
+          "Printed tickets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/events/{eventId}/ticket-batches/{batchId}": {
+      "get": {
+        "summary": "Printed tickets: one batch with its counts (no codes)",
+        "description": "Reply: { id, event_id, number, ticket_type { id, code, name }, price { amount, currency }, quantity, issued_by, issued_at, counts { issued, returned, scanned, outstanding } }. Errors: 404.",
+        "tags": [
+          "Printed tickets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/events/{eventId}/ticket-batches/{batchId}/print": {
+      "get": {
+        "summary": "Printed tickets: everything needed to print or reprint the batch, with every ticket's code (Guests › create). Reading takes no place: a reprint shows the original codes",
+        "description": "Reply: { batch { id, event_id, number, ticket_type { id, code, name }, price { amount, currency }, quantity, issued_by, issued_at, counts { issued, returned, scanned, outstanding } }, event { name, starts_at, ends_at, doors_open_at, timezone, venue { name, city } | null, organization { name } }, design (the event's ticket design, the same shape as GET …/ticket-design) | null, tickets: [{ code, position, state AVAILABLE | ADMITTED | RETURNED | CANCELLED }] }. Each QR holds its ticket's code and nothing else; the face value is the batch's price. Errors: 404.",
+        "tags": [
+          "Printed tickets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/events/{eventId}/ticket-batches/{batchId}/returns": {
+      "post": {
+        "summary": "Printed tickets: give back unsold tickets by their exact codes (scanned or typed). Each returned code is voided and frees its place once; retrying is harmless",
+        "description": "Body: { codes: [1-100 codes] } (lower case and spaces accepted; duplicates count once). Reply 200: { results: [{ code, outcome RETURNED | ALREADY_RETURNED | ALREADY_ADMITTED | NOT_RETURNABLE | NOT_IN_BATCH }], batch { id, event_id, number, ticket_type { id, code, name }, price { amount, currency }, quantity, issued_by, issued_at, counts { issued, returned, scanned, outstanding } } }. ALREADY_ADMITTED: the ticket already let a guest in, so it can't come back. NOT_RETURNABLE: voided with a cancelled event. A return and a gate scan of the same ticket are serialized: exactly one succeeds. No refund case (issuing a batch records no payment). Errors: 400 validation_error, 404 unknown batch, 409 invalid_event_state (a cancelled event).",
+        "tags": [
+          "Printed tickets"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketBatchReturnRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success envelope: { success: true, data, meta?, message? }"
@@ -6734,7 +7070,7 @@
     "/v1/public/organizations/{organizationSlug}/events/{eventSlug}/registrations": {
       "post": {
         "summary": "Register for an event, without an account or signed in with one (Idempotency-Key required): 201 with the code; the same key and form again, or a signed-in guest already registered, returns the registration with 200",
-        "description": "Without an account, phone is required and a new, unlinked guest profile is made. With a guest's access token, phone is ignored: the account's linked profile is used or created with its verified mobile. Same rules as staff entry: the event must be taking registrations, the ticket type active and a place free. Phase 7: a DETAILED event's holder_fields apply (400 with issues[].code required or not_collected); a STAFF_ONLY ticket type is 404 even by code; a ticket type whose price right now is above zero (Phase 11: a scheduled price window counts) is 409 payment_required (details.price, currency, price_valid_until). Errors: 400 validation_error (e.g. headers.idempotency-key, a non-Ethiopian mobile), 404 unknown event or ticket type, 409 privacy_notice_outdated (details.current), 409 idempotency_key_reused, 409 registration_closed (details.reason, NO_PUBLIC_TICKETS when only staff-only types are active), 409 capacity_reached (details.scope), 409 payment_required, 400 ticket_type_required, 429 rate_limited (10 a minute per IP).",
+        "description": "Without an account, phone is required and a new, unlinked guest profile is made. With a guest's access token, phone is ignored: the account's linked profile is used or created with its verified mobile. Same rules as staff entry: the event must be taking registrations, the ticket type active and a place free. Phase 7: a DETAILED event's holder_fields apply (400 with issues[].code required or not_collected); a STAFF_ONLY ticket type is 404 even by code; a ticket type whose price right now is above zero (Phase 11: a scheduled price window counts) is 409 payment_required (details.price, currency, price_valid_until). Errors: 400 validation_error (e.g. headers.idempotency-key, a non-Ethiopian mobile), 404 unknown event or ticket type, 409 privacy_notice_outdated (details.current), 409 idempotency_key_reused, 409 registration_closed (details.reason, NO_PUBLIC_TICKETS when only staff-only types are active), 409 online_sales_closed (a paper-only event: online_sales false), 409 capacity_reached (details.scope), 409 payment_required, 400 ticket_type_required, 429 rate_limited (10 a minute per IP).",
         "tags": [
           "Public"
         ],
@@ -6807,7 +7143,7 @@
     "/v1/public/organizations/{organizationSlug}/events/{eventSlug}/orders": {
       "post": {
         "summary": "Phase 7 checkout: get several tickets in one order, without an account or signed in (Idempotency-Key required). 201 with the reference, total and every code; the same key and body again returns them with 200",
-        "description": "items: [{ ticket_type_code, quantity, holders? }] (public ticket types only; at most 20 tickets). Without an account buyer_mobile is required (the codes are sent there by SMS); signed in, the account's verified mobile is used and the tickets appear in My Tickets. A QUICK event's tickets are unnamed; a DETAILED event needs one holder per ticket following holder_fields. All or nothing. Errors: 400 validation_error (issues[].path names the item and holder), 404 unknown event or ticket type, 409 privacy_notice_outdated, 409 registration_closed, 409 capacity_reached, 409 purchase_limit_reached (details.limit, held, requested), 409 paid_sales_unavailable (details.reason NO_CHECHE_PAY_KEYS, CHECHE_PAY_NOT_CONFIGURED or CURRENCY), 409 idempotency_key_reused, 429 rate_limited (shared with the registration form). Step 3b: a paid order answers 201 with status PENDING_PAYMENT, every place held (codes null) until hold_expires_at, payment.checkout_url to pay at, and order_token (keep it: it opens the order page).",
+        "description": "items: [{ ticket_type_code, quantity, holders? }] (public ticket types only; at most 20 tickets). Without an account buyer_mobile is required (the codes are sent there by SMS); signed in, the account's verified mobile is used and the tickets appear in My Tickets. A QUICK event's tickets are unnamed; a DETAILED event needs one holder per ticket following holder_fields. All or nothing. Errors: 400 validation_error (issues[].path names the item and holder), 404 unknown event or ticket type, 409 privacy_notice_outdated, 409 registration_closed, 409 online_sales_closed (a paper-only event: online_sales false; a retry of an earlier order still answers), 409 capacity_reached, 409 purchase_limit_reached (details.limit, held, requested), 409 paid_sales_unavailable (details.reason NO_CHECHE_PAY_KEYS, CHECHE_PAY_NOT_CONFIGURED or CURRENCY), 409 idempotency_key_reused, 429 rate_limited (shared with the registration form). Step 3b: a paid order answers 201 with status PENDING_PAYMENT, every place held (codes null) until hold_expires_at, payment.checkout_url to pay at, and order_token (keep it: it opens the order page).",
         "tags": [
           "Public"
         ],
@@ -8010,6 +8346,9 @@
             "minimum": 0,
             "exclusiveMinimum": true,
             "maximum": 10000
+          },
+          "online_sales": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8180,6 +8519,9 @@
             "minimum": 0,
             "exclusiveMinimum": true,
             "maximum": 10000
+          },
+          "online_sales": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -9590,6 +9932,47 @@
         },
         "required": [
           "code"
+        ],
+        "additionalProperties": false
+      },
+      "TicketBatchCreateRequest": {
+        "type": "object",
+        "properties": {
+          "ticket_type_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "price_amount": {
+            "type": "string",
+            "pattern": "^\\d{1,10}(\\.\\d{1,2})?$"
+          }
+        },
+        "required": [
+          "ticket_type_id",
+          "quantity"
+        ],
+        "additionalProperties": false
+      },
+      "TicketBatchReturnRequest": {
+        "type": "object",
+        "properties": {
+          "codes": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "codes"
         ],
         "additionalProperties": false
       },

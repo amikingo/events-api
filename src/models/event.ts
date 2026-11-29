@@ -46,6 +46,8 @@ export class AppEvent extends Model<InferAttributes<AppEvent>, InferCreationAttr
   declare holder_fields: CreationOptional<HolderFields>;
   /** Most tickets one buyer mobile may hold at this event, across every order; null means no limit. */
   declare purchase_limit_per_mobile: number | null;
+  /** Paper-only events: false closes new public checkout; staff orders and printed batches still work. */
+  declare online_sales: CreationOptional<boolean>;
   /** Server-managed: set once when first published, kept after closing or cancelling. Public links need it. */
   declare published_at: CreationOptional<Date | null>;
   /** Phase 9: when admission starts; null means at starts_at. Admission ends at ends_at. */
@@ -86,6 +88,7 @@ AppEvent.init(
     registration_mode: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "DETAILED" },
     holder_fields: { type: DataTypes.JSONB, allowNull: false, defaultValue: DEFAULT_HOLDER_FIELDS },
     purchase_limit_per_mobile: { type: DataTypes.INTEGER, allowNull: true },
+    online_sales: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     published_at: { type: DataTypes.DATE, allowNull: true },
     doors_open_at: { type: DataTypes.DATE, allowNull: true },
     cancelled_at: { type: DataTypes.DATE, allowNull: true },

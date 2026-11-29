@@ -30,6 +30,7 @@ const attributes = [
   "registration_mode",
   "holder_fields",
   "purchase_limit_per_mobile",
+  "online_sales",
   "published_at",
   "doors_open_at",
   "cancelled_at",

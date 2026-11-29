@@ -4,6 +4,9 @@ How an event's tickets look: the organizer chooses a layout, a colour, a few set
 buyers see the same design on their tickets. The booking site draws the tickets; the API only stores the choices. The
 ticket's QR still holds the ticket code only.
 
+Printed ticket batches use the same design: the batch's print view (`GET …/ticket-batches/{batchId}/print`) includes
+it, so staff can print without Events › view. See `docs/ticket-batches.md`.
+
 **Needs migration `20261211000000-create-event-ticket-design`.** Until it has run, every endpoint below that reaches
 the new table answers 500. No other endpoint reads it.
 

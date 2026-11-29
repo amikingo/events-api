@@ -72,6 +72,8 @@ export type PublicEventCard = {
   display_status: EventDisplayStatus;
   category: string | null;
   cover: CoverDto;
+  /** False on a paper-only event: new online checkout is closed (registration_open is false too). */
+  online_sales: boolean;
   registration_open: boolean;
   organization: { name: string; slug: string };
   venue: { name: string; address: string | null; city: string | null; country: string | null } | null;
@@ -123,7 +125,8 @@ export function toPublicEventCard(
     display_status: eventDisplayStatus(event, now),
     category: event.category,
     cover,
-    registration_open: isRegistrationOpen(event, now, event.has_public_tickets),
+    online_sales: event.online_sales,
+    registration_open: event.online_sales && isRegistrationOpen(event, now, event.has_public_tickets),
     organization: { name: event.organization.name, slug: event.organization.slug },
     venue: event.venue
       ? { name: event.venue.name, address: event.venue.address, city: event.venue.city, country: event.venue.country }

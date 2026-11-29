@@ -13,6 +13,8 @@ import type { RoleTemplateModuleAccess } from "./role-template-module-access.js"
 import type { StoredFile } from "./stored-file.js";
 import type { SubmissionKey } from "./submission-key.js";
 import type { TicketAdmission } from "./ticket-admission.js";
+import type { TicketBatch } from "./ticket-batch.js";
+import type { TicketBatchReturn } from "./ticket-batch-return.js";
 import type { OrderPayment } from "./order-payment.js";
 import type { PaymentCase } from "./payment-case.js";
 import type { TicketOrder } from "./ticket-order.js";
@@ -44,6 +46,8 @@ type Models = {
   OrderPayment: typeof OrderPayment;
   TicketAdmission: typeof TicketAdmission;
   PaymentCase: typeof PaymentCase;
+  TicketBatch: typeof TicketBatch;
+  TicketBatchReturn: typeof TicketBatchReturn;
 };
 
 /** Every association is declared here, once, with an explicit `as` alias and foreign key. */
@@ -71,6 +75,8 @@ export function initAssociations(models: Models): void {
     OrderPayment,
     TicketAdmission,
     PaymentCase,
+    TicketBatch,
+    TicketBatchReturn,
   } = models;
 
   Organization.hasMany(Branch, { foreignKey: "organization_id", as: "branches" });
@@ -134,4 +140,13 @@ export function initAssociations(models: Models): void {
   PaymentCase.belongsTo(TicketOrder, { foreignKey: "order_id", as: "order" });
   PaymentCase.belongsTo(OrderPayment, { foreignKey: "order_payment_id", as: "payment" });
   PaymentCase.belongsTo(Registration, { foreignKey: "registration_id", as: "registration" });
+
+  // Printed ticket batches: tickets without an order, and the unsold ones given back.
+  TicketBatch.belongsTo(AppEvent, { foreignKey: "event_id", as: "event" });
+  TicketBatch.belongsTo(TicketType, { foreignKey: "ticket_type_id", as: "ticketType" });
+  TicketBatch.hasMany(Registration, { foreignKey: "batch_id", as: "tickets" });
+  Registration.belongsTo(TicketBatch, { foreignKey: "batch_id", as: "batch" });
+  Registration.hasOne(TicketBatchReturn, { foreignKey: "registration_id", as: "batchReturn" });
+  TicketBatchReturn.belongsTo(Registration, { foreignKey: "registration_id", as: "registration" });
+  TicketBatchReturn.belongsTo(TicketBatch, { foreignKey: "batch_id", as: "batch" });
 }

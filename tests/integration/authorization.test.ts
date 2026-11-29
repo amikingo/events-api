@@ -26,6 +26,7 @@ import { up as backfillDefaultRoles } from "../../src/migrations/20261127000100-
 import { up as grantGuestExportToOwners } from "../../src/migrations/20261129000000-grant-guest-export-to-owners.js";
 import { up as grantAllActionsToOwnerRoles } from "../../src/migrations/20261202000000-grant-all-actions-to-owner-roles.js";
 import { migrator } from "../../src/migrator.js";
+import { receiptLink } from "../../src/utils/receipt-link.js";
 import { TENANT_GRANTABLE } from "../../src/utils/rbac.js";
 import {
   AppEvent,
@@ -3621,3 +3622,186 @@ test("row 115: overlapping windows, or another organization's ticket type, are r
     mock.restoreAll();
   }
 });
+
+// --- Printed ticket batches (paper tickets for physical events) ------------------------------------------------
+
+type BatchView = { id: string; number: number; price: { amount: string; currency: string }; counts: { issued: number; returned: number; scanned: number; outstanding: number } };
+
+/** Issues a printed batch as Selam's Owner, with a retry key. */
+async function issueBatch(eventPath: string, body: Record<string, unknown>, key: string = randomUUID()): Promise<TestResponse> {
+  const token = tokens.get("SELAM_OWNER");
+  assert.ok(token);
+  return withServer(app, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}${eventPath}/ticket-batches`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Idempotency-Key": key },
+      body: JSON.stringify(body),
+    });
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : null, headers: response.headers };
+  });
+}
+
+async function printedCodes(eventPath: string, batchId: string): Promise<string[]> {
+  const sheet = await as("SELAM_OWNER", "GET", `${eventPath}/ticket-batches/${batchId}/print`);
+  assert.equal(sheet.status, 200, JSON.stringify(sheet.body));
+  return (sheet.body.data.tickets as Array<{ code: string }>).map((ticket) => ticket.code);
+}
+
+async function remainingPlaces(eventPath: string): Promise<number> {
+  return (await as("SELAM_OWNER", "GET", `${eventPath}/registrations/summary`)).body.data.remaining as number;
+}
+
+test("row 116: a mixed-sales festival with 100 places: a batch of 30 leaves 70 online, a reprint keeps 70, 5 unsold returns make 75, a retried return and 12 entries keep 75; the batch shows 30 issued, 5 returned, 12 scanned", { skip }, async () => {
+  resetPublicLimit();
+  const event = await publishedCheckoutEvent({ name: "Paper Festival", registration_mode: "QUICK", capacity: 100, doors_open_at: doorsOpenedAnHourAgo() });
+  assert.equal(await remainingPlaces(event.path), 100);
+
+  const key = randomUUID();
+  const issued = await issueBatch(event.path, { ticket_type_id: event.types.GA, quantity: 30 }, key);
+  assert.equal(issued.status, 201, JSON.stringify(issued.body));
+  const batch = issued.body.data as BatchView;
+  assert.deepEqual([batch.number, batch.counts], [1, { issued: 30, returned: 0, scanned: 0, outstanding: 30 }]);
+  assert.equal(await remainingPlaces(event.path), 70);
+
+  const retried = await issueBatch(event.path, { ticket_type_id: event.types.GA, quantity: 30 }, key);
+  assert.deepEqual([retried.status, retried.body.data.id], [200, batch.id], "a retried issue is the original batch");
+  const codes = await printedCodes(event.path, batch.id);
+  assert.equal(new Set(codes).size, 30, "30 distinct codes");
+  assert.deepEqual(await printedCodes(event.path, batch.id), codes, "a reprint shows the same codes");
+  assert.equal(await remainingPlaces(event.path), 70, "retry and reprint take no place");
+
+  const unsold = codes.slice(0, 5);
+  const returned = await as("SELAM_OWNER", "POST", `${event.path}/ticket-batches/${batch.id}/returns`, { codes: unsold });
+  assert.equal(returned.status, 200, JSON.stringify(returned.body));
+  assert.deepEqual((returned.body.data.results as Array<{ outcome: string }>).map((result) => result.outcome), Array(5).fill("RETURNED"));
+  assert.equal(await remainingPlaces(event.path), 75);
+  const again = await as("SELAM_OWNER", "POST", `${event.path}/ticket-batches/${batch.id}/returns`, { codes: unsold });
+  assert.deepEqual((again.body.data.results as Array<{ outcome: string }>).map((result) => result.outcome), Array(5).fill("ALREADY_RETURNED"));
+  assert.equal(await remainingPlaces(event.path), 75, "a retried return frees nothing twice");
+  assert.equal((await gateScan("SELAM_OWNER", event.path, unsold[0] as string, randomUUID())).body.error?.code, "ticket_not_admissible", "a returned code no longer admits");
+
+  for (const code of codes.slice(5, 17)) {
+    assert.equal((await gateScan("SELAM_OWNER", event.path, code, randomUUID())).body.data?.result, "ADMITTED");
+  }
+  assert.equal(await remainingPlaces(event.path), 75, "admissions take no extra place");
+  const counted = (await as("SELAM_OWNER", "GET", `${event.path}/ticket-batches/${batch.id}`)).body.data as BatchView;
+  assert.deepEqual(counted.counts, { issued: 30, returned: 5, scanned: 12, outstanding: 13 });
+  const listed = await as("SELAM_OWNER", "GET", `${event.path}/ticket-batches`);
+  assert.ok(!codes.some((code) => JSON.stringify(listed.body).includes(code)), "the counts never carry codes");
+  const usedBack = await as("SELAM_OWNER", "POST", `${event.path}/ticket-batches/${batch.id}/returns`, { codes: [codes[5]] });
+  assert.equal(usedBack.body.data.results[0].outcome, "ALREADY_ADMITTED", "a used ticket can't be returned");
+});
+
+test("row 117: a conference that requires names can't print blank tickets but prints a registered guest's ticket from the order; a festival with optional names prints a blank batch beside Hana's named ticket", { skip }, async () => {
+  resetPublicLimit();
+  const required = { name: "REQUIRED", mobile: "OPTIONAL", email: "OPTIONAL", affiliation: "OPTIONAL", country: "OPTIONAL" };
+  const conference = await publishedCheckoutEvent({ name: "Paper Conference", registration_mode: "DETAILED", holder_fields: required });
+  const refused = await issueBatch(conference.path, { ticket_type_id: conference.types.GA, quantity: 10 });
+  assert.deepEqual([refused.status, refused.body.error?.code, refused.body.error?.details?.required], [409, "holder_details_required", ["name"]]);
+  const registered = await as("SELAM_OWNER", "POST", `${conference.path}/orders`, { items: [{ ticket_type_id: conference.types.GA, quantity: 1, holders: [{ first_name: "Abel", last_name: "Speaker" }] }] });
+  assert.equal(registered.status, 201, JSON.stringify(registered.body));
+  assert.match(registered.body.data.tickets[0].code, /^[A-HJKMNP-Z2-9]{8}$/, "the registered guest's ticket has its code to print");
+
+  const optional = { name: "OPTIONAL", mobile: "OPTIONAL", email: "OPTIONAL", affiliation: "OPTIONAL", country: "OPTIONAL" };
+  const festival = await publishedCheckoutEvent({ name: "Paper Fair", registration_mode: "DETAILED", holder_fields: optional });
+  const hana = await as("SELAM_OWNER", "POST", `${festival.path}/orders`, { items: [{ ticket_type_id: festival.types.GA, quantity: 1, holders: [{ first_name: "Hana", last_name: "Bekele" }] }] });
+  assert.equal(hana.status, 201, JSON.stringify(hana.body));
+  const blank = await issueBatch(festival.path, { ticket_type_id: festival.types.GA, quantity: 3 });
+  assert.equal(blank.status, 201, JSON.stringify(blank.body));
+  const sheet = await as("SELAM_OWNER", "GET", `${festival.path}/ticket-batches/${blank.body.data.id}/print`);
+  assert.ok(!JSON.stringify(sheet.body.data.tickets).includes("Hana"), "printed tickets carry no holder");
+});
+
+test("row 118: with the online price at 700 and Hana at her mobile limit, a 500 ETB batch still prints at 500 and uses none of her allowance; issuing makes no order, receipt, SMS or payment case", { skip }, async () => {
+  resetPublicLimit();
+  stubChechePay();
+  try {
+    const event = await publishedCheckoutEvent({ name: "Paper Night", registration_mode: "QUICK", purchase_limit_per_mobile: 2 });
+    assert.equal((await as("SELAM_OWNER", "PATCH", `${event.path}/ticket-types/${event.types.GA}`, { price: "500" })).status, 200);
+    const held = await postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 2 }], "0913180001"), randomUUID());
+    assert.equal(held.status, 201, "Hana holds her 2");
+    assert.equal((await as("SELAM_OWNER", "PATCH", `${event.path}/ticket-types/${event.types.GA}`, { price: "700" })).status, 200, "the online price moves to 700");
+
+    const before = {
+      orders: await TicketOrder.count({ where: { event_id: event.id } }),
+      messages: await MessageOutbox.count(),
+      cases: await PaymentCase.count({ where: { event_id: event.id } }),
+      payments: await OrderPayment.count(),
+    };
+    const batch = await issueBatch(event.path, { ticket_type_id: event.types.GA, quantity: 10, price_amount: "500" });
+    assert.equal(batch.status, 201, JSON.stringify(batch.body));
+    assert.deepEqual(batch.body.data.price, { amount: "500.00", currency: "ETB" }, "the face value is the batch's, not today's 700");
+    const sheet = await as("SELAM_OWNER", "GET", `${event.path}/ticket-batches/${batch.body.data.id}/print`);
+    assert.equal(sheet.body.data.batch.price.amount, "500.00", "the print view shows the batch price");
+    assert.deepEqual(
+      {
+        orders: await TicketOrder.count({ where: { event_id: event.id } }),
+        messages: await MessageOutbox.count(),
+        cases: await PaymentCase.count({ where: { event_id: event.id } }),
+        payments: await OrderPayment.count(),
+      },
+      before,
+      "no order, SMS, payment or case",
+    );
+
+    const third = await postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 1 }], "0913180001"), randomUUID());
+    assert.deepEqual([third.body.error?.code, third.body.error?.details?.held], ["purchase_limit_reached", 2], "online she is still at 2: the paper tickets count against no mobile");
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test("row 119: the original and a reprint at two gates admit one guest; a scan racing an unsold return has one winner; a paper-only event keeps public checkout closed even after a return", { skip }, async () => {
+  resetPublicLimit();
+  const event = await publishedCheckoutEvent({ name: "Paper Gate", registration_mode: "QUICK", capacity: 50, online_sales: false, doors_open_at: doorsOpenedAnHourAgo() });
+  const batch = await issueBatch(event.path, { ticket_type_id: event.types.GA, quantity: 6 });
+  assert.equal(batch.status, 201, JSON.stringify(batch.body));
+  const codes = await printedCodes(event.path, batch.body.data.id);
+
+  const twoGates = await Promise.all([gateScan("SELAM_OWNER", event.path, codes[0] as string, randomUUID()), gateScan("SELAM_OWNER", event.path, codes[0] as string, randomUUID())]);
+  assert.deepEqual(twoGates.map((reply) => reply.body.data?.result).sort(), ["ADMITTED", "ALREADY_CHECKED_IN"], "two copies, one guest");
+  assert.equal(await TicketAdmission.count({ where: { event_id: event.id } }), 1);
+
+  const [scan, giveBack] = await Promise.all([
+    gateScan("SELAM_OWNER", event.path, codes[1] as string, randomUUID()),
+    as("SELAM_OWNER", "POST", `${event.path}/ticket-batches/${batch.body.data.id}/returns`, { codes: [codes[1]] }),
+  ]);
+  const admitted = scan.body.data?.result === "ADMITTED";
+  const returnedOutcome = giveBack.body.data.results[0].outcome as string;
+  assert.ok(admitted ? returnedOutcome === "ALREADY_ADMITTED" : returnedOutcome === "RETURNED" && scan.body.error?.code === "ticket_not_admissible", `exactly one wins (scan ${scan.status}, return ${returnedOutcome})`);
+
+  const page = await withServer(app, (baseUrl) => call(baseUrl, "GET", event.publicPath));
+  assert.deepEqual([page.status, page.body.data.online_sales, page.body.data.registration_open], [200, false, false], "the page keeps its visibility, checkout shows closed");
+  await as("SELAM_OWNER", "POST", `${event.path}/ticket-batches/${batch.body.data.id}/returns`, { codes: [codes[2]] });
+  const online = await postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 1 }], "0913190001"), randomUUID());
+  assert.deepEqual([online.status, online.body.error?.code], [409, "online_sales_closed"], "a returned place doesn't reopen online sales");
+});
+
+test("row 120: a buyer's receipt shows only their order after a batch is issued; batch codes need a staff request with Guests create", { skip }, async () => {
+  resetPublicLimit();
+  const event = await publishedCheckoutEvent({ name: "Paper Receipts", registration_mode: "QUICK" });
+  const bought = await postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 1 }], "0913200101"), randomUUID());
+  assert.equal(bought.status, 201, JSON.stringify(bought.body));
+  const batch = await issueBatch(event.path, { ticket_type_id: event.types.GA, quantity: 4 });
+  assert.equal(batch.status, 201, JSON.stringify(batch.body));
+  const codes = await printedCodes(event.path, batch.body.data.id);
+
+  const reference = bought.body.data.reference as string;
+  const receipt = await withServer(app, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/v1/public/receipts/${reference}`, { headers: { "X-Receipt-Key": receiptLink.keyFor(reference) } });
+    return { status: response.status, text: await response.text() };
+  });
+  assert.equal(receipt.status, 200, receipt.text);
+  const tickets = JSON.parse(receipt.text).data.tickets as unknown[];
+  assert.equal(tickets.length, 1, "only the buyer's own ticket");
+  assert.ok(!codes.some((code) => receipt.text.includes(code)), "no printed code reaches a buyer's receipt");
+
+  const printPath = `${event.path}/ticket-batches/${batch.body.data.id}/print`;
+  assert.equal((await withServer(app, (baseUrl) => call(baseUrl, "GET", printPath))).status, 401, "no token");
+  assert.equal((await as("SELAM_VIEWER", "GET", printPath)).status, 403, "view-only staff can't read the codes");
+  const abay = await Organization.findOne({ where: { name: "Abay Pilot" }, raw: true });
+  assert.ok(abay);
+  assert.equal((await asToken(await tokenFor(ABAY_OWNER_ID), "GET", printPath.replace(fixture.selamId, abay.id))).status, 404, "another organization can't find it");
+});
+

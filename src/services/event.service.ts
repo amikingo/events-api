@@ -68,6 +68,7 @@ const EDITABLE_FIELDS = [
   "registration_mode",
   "holder_fields",
   "purchase_limit_per_mobile",
+  "online_sales",
 ] as const;
 
 type Links = Partial<Pick<EventRow, "branch_id" | "customer_account_id" | "venue_id" | "cover_file_id">>;
@@ -199,6 +200,7 @@ async function createEvent(organizationId: string, input: EventCreateInput, acto
         registration_mode: input.registration_mode ?? "DETAILED",
         holder_fields: input.holder_fields ?? DEFAULT_HOLDER_FIELDS,
         purchase_limit_per_mobile: input.purchase_limit_per_mobile ?? null,
+        online_sales: input.online_sales ?? true,
         created_by: actorId,
         updated_by: actorId,
       },

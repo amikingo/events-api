@@ -77,7 +77,7 @@ afterEach(() => mock.restoreAll());
 test("a confirmed ticket is admitted once: the registration is locked, the staff member and time are recorded, and the ticket type comes back", async () => {
   const { create } = arrange();
   const result = await checkInService.admit(input());
-  assert.deepEqual([result.result, result.checked_in_by, result.ticket.code, result.ticket.ticket_type.name, result.ticket.order.reference], ["ADMITTED", IDS.user, CODE, "General Admission", "ABCDE23456"]);
+  assert.deepEqual([result.result, result.checked_in_by, result.ticket.code, result.ticket.ticket_type.name, result.ticket.order?.reference], ["ADMITTED", IDS.user, CODE, "General Admission", "ABCDE23456"]);
   assert.deepEqual(state.locks, ["event:keyShare", `registration:${CODE}`], "the event (key share) before the registration, like every other path");
   assert.deepEqual(create.mock.calls[0]?.arguments[0], { organization_id: IDS.orgA, event_id: IDS.event, registration_id: IDS.registration, admitted_by: IDS.user, idempotency_key: KEY });
 });
@@ -145,4 +145,20 @@ test("Phase 9: admission is open from the door time (doors_open_at, or starts_at
     }
     mock.restoreAll();
   }
+});
+
+test("a printed ticket (no order, no holder) is admitted under the same rules and names its batch", async () => {
+  const { create } = arrange({ ticket: { person_id: null, order_id: null, batch_id: "batch-1" } });
+  mock.method(registrationRepository, "findDetailsByEventAndId", async () => ({
+    ...(state.ticket as RegistrationRow),
+    person: null,
+    ticketType: ticketTypeRow({ code: "GA", name: "General Admission" }),
+    order: null,
+    batch: { id: "batch-1", number: 3 },
+  }));
+  const first = await checkInService.admit(input());
+  assert.deepEqual([first.result, first.ticket.order, first.ticket.batch, first.ticket.holder], ["ADMITTED", null, { number: 3 }, null]);
+  const reprint = await checkInService.admit(input({ idempotencyKey: "gate-2-scan-0001" }));
+  assert.equal(reprint.result, "ALREADY_CHECKED_IN", "the original and a reprint admit one guest");
+  assert.equal(create.mock.callCount(), 1);
 });

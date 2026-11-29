@@ -33,7 +33,9 @@ export type CheckInDto = {
     code: string;
     ticket_type: { code: string; name: string };
     holder: { first_name: string; last_name: string | null } | null;
-    order: { reference: string };
+    /** null for a printed ticket, which belongs to a batch instead. */
+    order: { reference: string } | null;
+    batch: { number: number } | null;
   };
 };
 
@@ -50,7 +52,8 @@ async function describe(organizationId: string, eventId: string, admission: Tick
       code: ticket.code as string,
       ticket_type: { code: ticket.ticketType.code, name: ticket.ticketType.name },
       holder: ticket.person ? { first_name: ticket.person.first_name, last_name: ticket.person.last_name } : null,
-      order: { reference: ticket.order.reference },
+      order: ticket.order ? { reference: ticket.order.reference } : null,
+      batch: ticket.batch ? { number: ticket.batch.number } : null,
     },
   };
 }

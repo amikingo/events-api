@@ -16,6 +16,8 @@ import { RoleTemplateModuleAccess } from "./role-template-module-access.js";
 import { StoredFile } from "./stored-file.js";
 import { SubmissionKey } from "./submission-key.js";
 import { TicketAdmission } from "./ticket-admission.js";
+import { TicketBatch } from "./ticket-batch.js";
+import { TicketBatchReturn } from "./ticket-batch-return.js";
 import { OrderPayment } from "./order-payment.js";
 import { PaymentCase } from "./payment-case.js";
 import { TicketOrder } from "./ticket-order.js";
@@ -49,6 +51,8 @@ initAssociations({
   OrderPayment,
   TicketAdmission,
   PaymentCase,
+  TicketBatch,
+  TicketBatchReturn,
 });
 
 export {
@@ -71,6 +75,8 @@ export {
   StoredFile,
   SubmissionKey,
   TicketAdmission,
+  TicketBatch,
+  TicketBatchReturn,
   TicketOrder,
   TicketType,
   TicketTypePriceWindow,

@@ -787,3 +787,18 @@ limits count messages, not parts. The registration, cancellation and reschedule 
   Orders waiting for payment or expired unpaid are 404, like a wrong key.
 - The link is about 70 characters of the message.
 
+## Printed ticket batches (29 November 2026)
+
+Paper tickets for physical events, issued in batches without a buyer or an order. The full guide is
+[ticket-batches.md](ticket-batches.md). What changes for registrations:
+
+- **A ticket belongs to an order or to a printed batch**, never both (`ck_registration_order_or_batch`). Guest-list
+  rows and the CSV export include printed tickets: `order: null`, `batch { id, number }`.
+- **Places:** a printed ticket is `CONFIRMED`, so it counts like any other ticket in every capacity check. Printed
+  tickets have no order, so they don't count towards any buyer mobile's purchase limit.
+- **Returns:** returning a printed ticket from the guest list voids it and counts it as returned in its batch. No
+  refund case is opened, because there was no payment. A returned printed ticket can't be brought back, and a printed
+  ticket can't change ticket type (409 `batch_ticket_not_changeable`).
+- **At the door:** admitted like any ticket. The check-in reply has `order: null` and `batch { number }`.
+- **Paper-only events** (`event.online_sales` false): the public form and public checkout answer 409
+  `online_sales_closed`. Staff entry, staff orders and printed batches still work.

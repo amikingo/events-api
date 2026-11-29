@@ -428,6 +428,35 @@ export class IdempotencyKeyReusedError extends AppError {
   }
 }
 
+// --- Printed ticket batches ------------------------------------------------------------------------
+
+/**
+ * The event asks for a holder detail (`details.required` lists which), so its tickets can't be printed blank: register
+ * each guest first, then print their tickets.
+ */
+export class HolderDetailsRequiredError extends AppError {
+  constructor(message = "This event requires attendee details, so unnamed tickets can't be printed; register each guest first", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "holder_details_required", details, cause: options?.cause });
+  }
+}
+
+/**
+ * A printed ticket keeps the ticket type and face value of its batch, and a returned one stays void: it can't be
+ * brought back or moved to another ticket type.
+ */
+export class BatchTicketNotChangeableError extends AppError {
+  constructor(message = "A printed ticket can't be changed", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "batch_ticket_not_changeable", details, cause: options?.cause });
+  }
+}
+
+/** The event sells on paper only: new online checkout is closed. */
+export class OnlineSalesClosedError extends AppError {
+  constructor(message = "Tickets for this event aren't sold online", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "online_sales_closed", details, cause: options?.cause });
+  }
+}
+
 // --- Staff management (Phase 2b) -----------------------------------------------------------
 
 /** No Cheche (auth-cheche) account uses this mobile number; the person must create one first. */

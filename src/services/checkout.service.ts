@@ -1,6 +1,6 @@
 import type { Transaction } from "sequelize";
 import { paymentConfig } from "../config/payment.js";
-import { IdempotencyKeyReusedError, NotFoundError, PaidSalesUnavailableError, TicketTypeInactiveError, ValidationAppError } from "../errors/app-errors.js";
+import { IdempotencyKeyReusedError, NotFoundError, OnlineSalesClosedError, PaidSalesUnavailableError, TicketTypeInactiveError, ValidationAppError } from "../errors/app-errors.js";
 import { toOrderDto, toOrderSummaryDto, type OrderDto, type OrderSummaryDto } from "../mappers/order.mapper.js";
 import type { EventRow } from "../models/event.js";
 import type { OrderPaymentRow } from "../models/order-payment.js";
@@ -158,6 +158,9 @@ async function checkoutInTransaction(input: CheckoutInput, transaction: Transact
 
   const event = ensureFound(await eventRepository.findByOrganizationAndId(organizationId, eventId, { transaction, lock: true }), "Event not found");
   ticketing.assertTakingRegistrations(event, now);
+  // Paper-only events: no new online order, even after a hold expires or printed tickets come back. Staff orders and
+  // printed batches still work; a retry of an earlier order is answered before this (checkoutOnce).
+  if (source === "PUBLIC" && !event.online_sales) throw new OnlineSalesClosedError();
   await ticketing.releaseExpiredHolds(event, now, transaction);
   const locked = await lockTicketTypes(input, transaction);
   // Phase 11: one pricing instant, taken right after the event and ticket-type locks and before any place is taken.

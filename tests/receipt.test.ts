@@ -27,7 +27,7 @@ const app = createApp();
 afterEach(() => mock.restoreAll());
 
 function ticket(overrides: Parameters<typeof registrationRow>[0] = {}): RegistrationWithDetails {
-  return { ...registrationRow({ price_amount: "500.00", currency: "ETB", ...overrides }), person: personRow(), ticketType: ticketTypeRow(), order: null } as unknown as RegistrationWithDetails;
+  return { ...registrationRow({ price_amount: "500.00", currency: "ETB", ...overrides }), person: personRow(), ticketType: ticketTypeRow(), order: null, batch: null };
 }
 
 function arrange(options: { status?: "CONFIRMED" | "PENDING_PAYMENT" | "EXPIRED" | "REFUND_REQUIRED"; paid?: boolean } = {}) {

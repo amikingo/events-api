@@ -87,12 +87,12 @@ function rowCells(row: RegistrationDto, timeZone: string): string[] {
     safeCell(row.person?.email),
     safeCell(row.person?.affiliation_name),
     safeCell(row.ticket_type.name),
-    SOURCE_TEXT[row.source],
+    row.batch ? "Printed" : SOURCE_TEXT[row.source],
     row.confirmation === null ? "No mobile" : SMS_TEXT[row.confirmation.status],
     ...dateCells(row.registered_at, timeZone),
     ...dateCells(row.cancelled_at, timeZone),
-    safeCell(row.order.reference),
-    mobileCell(row.order.buyer_mobile),
+    safeCell(row.order ? row.order.reference : row.batch ? `Printed batch ${row.batch.number}` : ""),
+    mobileCell(row.order?.buyer_mobile ?? null),
     ...dateCells(row.checked_in_at, timeZone),
   ];
 }

@@ -87,6 +87,8 @@ async function cancel(organizationId: string, eventId: string, input: CancelInpu
     // 3. What each order is owed: unused paid tickets at their checkout price, plus used ones when approved.
     const dueByOrder = new Map<string, string[]>();
     for (const ticket of tickets) {
+      // A printed ticket has no order: issuing its batch recorded no buyer or payment, so nothing is owed through here.
+      if (ticket.order_id === null) continue;
       const refundable = !ticket.admitted || refundAdmitted;
       const amounts = dueByOrder.get(ticket.order_id) ?? [];
       if (refundable && !isZeroAmount(ticket.price_amount)) amounts.push(ticket.price_amount);

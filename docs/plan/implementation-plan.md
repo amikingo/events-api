@@ -670,3 +670,29 @@ under the locks, with CHECKs in the database and no extension.
 
 Details in `docs/events.md` and `docs/registrations.md` (Phase 11). UI brief: `docs/ui-brief-phase-11.md`.
 
+### Printed ticket batches (29 November 2026)
+
+**Backend built; waiting on `npm run openapi`, `npm run check`, then `npm run db:migrate` (4 migrations) and
+`TEST_DATABASE=1 npm test` (rows 116–120).** Migrations `20261213000000`–`000003`: `ticket_batch`,
+`registration.batch_id`, `ticket_batch_return`, `event.online_sales`. The web print sheet comes next.
+
+**What it covers:**
+- **Batches:** staff set aside places of one ticket type as paper tickets at a fixed face value. Endpoints, under
+  `…/events/{id}/ticket-batches`:
+  - issue (Guests › create, `Idempotency-Key`);
+  - list and read counts (Guests › view, no codes);
+  - print or reprint (Guests › create, with codes);
+  - return unsold codes (Guests › update).
+- **A printed ticket is an ordinary confirmed ticket without an order:** it counts once toward capacity, is admitted
+  by the usual gate rules, and never touches a buyer's allowance, receipts, SMS, payments or refund cases.
+- **A return and a scan of the same ticket:** exactly one succeeds (event lock first). A returned code is void, and
+  its place is freed once.
+- **Paper-only events** (`online_sales: false`) keep public checkout closed. Staff orders and batches still work.
+- **Blank tickets** need every attendee detail to be optional. Otherwise guests are registered first and their order
+  tickets are printed.
+
+**Note:** this phase was started in another session. That session left the work uncommitted, without database rows
+and without a regenerated OpenAPI snapshot. This session finished those parts.
+
+Details in `docs/ticket-batches.md`.
+

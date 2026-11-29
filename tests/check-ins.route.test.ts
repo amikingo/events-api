@@ -13,7 +13,7 @@ const RESULT: CheckInDto = {
   result: "ADMITTED",
   checked_in_at: new Date("2026-11-27T10:00:00Z"),
   checked_in_by: IDS.user,
-  ticket: { id: IDS.registration, code: "K7M2Q9XP", ticket_type: { code: "GA", name: "General Admission" }, holder: null, order: { reference: "ABCDE23456" } },
+  ticket: { id: IDS.registration, code: "K7M2Q9XP", ticket_type: { code: "GA", name: "General Admission" }, holder: null, order: { reference: "ABCDE23456" }, batch: null },
 };
 
 function allowPermissions(allowed: boolean) {
