@@ -1584,7 +1584,7 @@ test("row 66: a guest signs up, confirms and is signed in; the refresh cookie ro
   mock.method(centralAuthClient, "refreshAccessToken", async () => tokensFor("refresh-2"));
   const logout = mock.method(centralAuthClient, "logout", async (_token: string) => undefined);
   try {
-    const signUp = await guestPost("/v1/auth/customer/signup", { first_name: "Hana", last_name: "Guest", mobile: "0944000001", password: "pass-1234" });
+    const signUp = await guestPost("/v1/auth/customer/signup", { first_name: "Hana", middle_name: "Alemu", last_name: "Guest", mobile: "0944000001", password: "pass-1234" });
     assert.equal(signUp.status, 201, JSON.stringify(signUp.body));
     const confirmed = await guestPost("/v1/auth/customer/signup/confirm", { mobile: "0944000001", otp: "123456", password: "pass-1234" });
     assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));

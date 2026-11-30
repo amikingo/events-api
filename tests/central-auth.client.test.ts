@@ -218,7 +218,7 @@ test("names for several people come from one specific_users call; a refused serv
 
 test("guest sign-up, code confirmation, sending a code and code sign-in post the documented bodies, with no service_id and no Authorization", async () => {
   const calls = fakeFetch(200, JSON.stringify({ message: "ok", access_token: "a", refresh_token: "r" }));
-  await centralAuthClient.signUpWithPassword({ mobile: "+251911223344", password: "pass-1234", firstname: "Hana", lastname: "Bekele" });
+  await centralAuthClient.signUpWithPassword({ mobile: "+251911223344", password: "pass-1234", firstname: "Hana", middlename: "Alemu", lastname: "Bekele" });
   await centralAuthClient.verifyCode({ mobile: "+251911223344", otp: "123456" });
   await centralAuthClient.sendCode("+251911223344");
   await centralAuthClient.signInWithCode({ mobile: "+251911223344", otp: "654321" });
@@ -230,7 +230,7 @@ test("guest sign-up, code confirmation, sending a code and code sign-in post the
   assert.deepEqual(
     calls.map((entry) => JSON.parse(entry.init?.body as string)),
     [
-      { mobile: "+251911223344", password: "pass-1234", firstname: "Hana", lastname: "Bekele" },
+      { mobile: "+251911223344", password: "pass-1234", firstname: "Hana", middlename: "Alemu", lastname: "Bekele" },
       { mobile: "+251911223344", otp: "123456" },
       { mobile: "+251911223344" },
       { mobile: "+251911223344", otp: "654321" },
@@ -275,7 +275,7 @@ test("an unexpected code sign-in reply is a clear 502, never a crash; no refresh
 
 test("guest refusals keep auth-cheche's text and status: 409 exists, 404 no account, 400 wrong code, 429 too many", async () => {
   fakeFetch(409, JSON.stringify({ error: "User already exists" }));
-  await assert.rejects(centralAuthClient.signUpWithPassword({ mobile: "+251911223344", password: "p", firstname: "H", lastname: "B" }), ConflictError);
+  await assert.rejects(centralAuthClient.signUpWithPassword({ mobile: "+251911223344", password: "p", firstname: "H", middlename: "A", lastname: "B" }), ConflictError);
   mock.restoreAll();
 
   fakeFetch(404, JSON.stringify({ error: "User not found" }));

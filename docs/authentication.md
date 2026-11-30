@@ -75,7 +75,7 @@ and sends it as a Bearer token on `/v1/customer/*`, `/v1/auth/customer/me` and t
 
 | Call | auth-cheche | Notes |
 |---|---|---|
-| `POST /v1/auth/customer/signup` `{ first_name, last_name, mobile, password }` | `POST /v1/users/signup/password` | The account is unconfirmed; a code arrives by SMS. 409 `account_exists`: sign in instead. |
+| `POST /v1/auth/customer/signup` `{ first_name, middle_name, last_name, mobile, password }` | `POST /v1/users/signup/password` (`middlename` sent) | The account is unconfirmed; a code arrives by SMS. 409 `account_exists`: sign in instead. **The middle name is required:** auth-cheche's live server refuses a sign-up without one ("Middlename cannot be empty", 30 November 2026), although its published API docs (`/api/v1/swagger/doc.json`) list only `mobile` and `password` as required. |
 | `POST /v1/auth/customer/signup/confirm` `{ mobile, otp, password }` | `verify-otp`, then `signin/password` | The password is sent again, so this works whether or not auth-cheche lets the same code be used twice. Sets the cookie. |
 | `POST /v1/auth/customer/signup/resend` `{ mobile }` | `send-otp` | A new code for an unconfirmed sign-up. auth-cheche's refusal text is shown as it is. |
 | `POST /v1/auth/customer/code` `{ mobile }` | `send-otp` | A sign-in code. 404 `account_not_found`: offer sign-up. |

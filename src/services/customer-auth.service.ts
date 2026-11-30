@@ -91,7 +91,13 @@ function mapAccountError(error: unknown, codeStep: boolean): never {
 
 async function signUp(input: CustomerSignUpInput): Promise<void> {
   try {
-    await centralAuthClient.signUpWithPassword({ mobile: input.mobile, password: input.password, firstname: input.first_name, lastname: input.last_name });
+    await centralAuthClient.signUpWithPassword({
+      mobile: input.mobile,
+      password: input.password,
+      firstname: input.first_name,
+      middlename: input.middle_name,
+      lastname: input.last_name,
+    });
   } catch (error) {
     mapAccountError(error, false);
   }

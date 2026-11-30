@@ -301,7 +301,8 @@ function parseGuestTokens(payload: unknown): CentralTokens {
   throw new MalformedCentralAuthResponseError("Central Auth sign-in reply has no access token");
 }
 
-export type GuestSignUpInput = { mobile: string; password: string; firstname: string; lastname: string };
+/** auth-cheche's live server requires `middlename` (its docs say optional; see validators/customer-auth). */
+export type GuestSignUpInput = { mobile: string; password: string; firstname: string; middlename: string; lastname: string };
 
 /** Creates an UNVERIFIED Cheche account; auth-cheche sends a code by SMS. 409 when the account exists. */
 async function signUpWithPassword(input: GuestSignUpInput): Promise<void> {

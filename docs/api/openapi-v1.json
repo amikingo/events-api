@@ -327,7 +327,7 @@
     "/v1/auth/customer/signup": {
       "post": {
         "summary": "Create a Cheche account (unconfirmed); auth-cheche sends a code by SMS",
-        "description": "Errors: 409 account_exists (sign in instead); 400 validation_error, with auth-cheche's text when it refused the details; 429 rate_limited (10 a minute per IP, 3 codes every 10 minutes per mobile); 429 central_auth_rate_limited; 503 central_auth_unavailable.",
+        "description": "first_name, middle_name and last_name are all required (auth-cheche refuses a sign-up without a middle name). Errors: 409 account_exists (sign in instead); 400 validation_error, with auth-cheche's text when it refused the details; 429 rate_limited (10 a minute per IP, 3 codes every 10 minutes per mobile); 429 central_auth_rate_limited; 503 central_auth_unavailable.",
         "tags": [
           "Guest accounts"
         ],
@@ -7644,6 +7644,11 @@
             "minLength": 1,
             "maxLength": 100
           },
+          "middle_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
           "last_name": {
             "type": "string",
             "minLength": 1,
@@ -7662,6 +7667,7 @@
         },
         "required": [
           "first_name",
+          "middle_name",
           "last_name",
           "mobile",
           "password"

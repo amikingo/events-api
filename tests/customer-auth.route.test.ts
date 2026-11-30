@@ -58,19 +58,22 @@ afterEach(() => mock.restoreAll());
 test("sign-up sends the names, mobile (as +251…) and password to auth-cheche and answers 201; an existing account is 409 account_exists", async () => {
   const signUp = mock.method(centralAuthClient, "signUpWithPassword", async (_input: unknown) => undefined);
 
-  const created = await post("/v1/auth/customer/signup", { body: { first_name: "Hana", last_name: "Bekele", mobile: "0911 223 344", password: "pass-1234" } });
+  const created = await post("/v1/auth/customer/signup", { body: { first_name: "Hana", middle_name: "Alemu", last_name: "Bekele", mobile: "0911 223 344", password: "pass-1234" } });
   assert.equal(created.status, 201, JSON.stringify(created.body));
-  assert.deepEqual(signUp.mock.calls[0]?.arguments[0], { mobile: MOBILE, password: "pass-1234", firstname: "Hana", lastname: "Bekele" });
+  assert.deepEqual(signUp.mock.calls[0]?.arguments[0], { mobile: MOBILE, password: "pass-1234", firstname: "Hana", middlename: "Alemu", lastname: "Bekele" });
   assert.equal(refreshCookieOf(created.setCookie), undefined, "no session before the code is confirmed");
 
   signUp.mock.mockImplementation(async () => {
     throw new ConflictError("User already exists");
   });
-  const exists = await post("/v1/auth/customer/signup", { body: { first_name: "Hana", last_name: "Bekele", mobile: MOBILE, password: "pass-1234" } });
+  const exists = await post("/v1/auth/customer/signup", { body: { first_name: "Hana", middle_name: "Alemu", last_name: "Bekele", mobile: MOBILE, password: "pass-1234" } });
   assert.deepEqual([exists.status, exists.body.error.code, exists.body.error.message], [409, "account_exists", "You already have a Cheche account. Sign in"]);
 
-  const strict = await post("/v1/auth/customer/signup", { body: { first_name: "Hana", last_name: "Bekele", mobile: MOBILE, password: "x", email: "h@x.et" } });
+  const strict = await post("/v1/auth/customer/signup", { body: { first_name: "Hana", middle_name: "Alemu", last_name: "Bekele", mobile: MOBILE, password: "x", email: "h@x.et" } });
   assert.equal(strict.status, 400, "auth-cheche takes no email, so none is accepted");
+  // Another number: this one already used its 3 sign-up codes above.
+  const noMiddle = await post("/v1/auth/customer/signup", { body: { first_name: "Hana", last_name: "Bekele", mobile: "0911 998 877", password: "pass-1234" } });
+  assert.deepEqual([noMiddle.status, noMiddle.body.error.details.issues[0].path], [400, "body.middle_name"], "auth-cheche refuses a sign-up without a middle name");
 });
 
 test("confirming checks the code, then signs in with the password: the session comes back and the refresh token only in the HttpOnly cookie", async () => {

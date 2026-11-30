@@ -11,8 +11,13 @@ const nameSchema = z.string().trim().min(1).max(100);
 const passwordSchema = z.string().min(1).max(128);
 const otpSchema = z.string().trim().min(4).max(10);
 
+/**
+ * auth-cheche's live server refuses a sign-up without a middle name ("Middlename cannot be empty", seen
+ * 30 November 2026), although its published API docs list it as optional; so it's required here.
+ */
 export const customerSignUpSchema = z.strictObject({
   first_name: nameSchema,
+  middle_name: nameSchema,
   last_name: nameSchema,
   mobile: mobileSchema,
   password: passwordSchema,
