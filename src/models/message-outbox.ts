@@ -1,7 +1,13 @@
 import { DataTypes, Model, type CreationOptional, type InferAttributes, type InferCreationAttributes } from "sequelize";
 import { sequelize } from "../db.js";
 
-export type MessageKind = "REGISTRATION_CONFIRMATION" | "ORDER_CONFIRMATION" | "EVENT_CANCELLED" | "EVENT_RESCHEDULED";
+export type MessageKind =
+  | "REGISTRATION_CONFIRMATION"
+  | "ORDER_CONFIRMATION"
+  | "EVENT_CANCELLED"
+  | "EVENT_RESCHEDULED"
+  | "ORGANIZER_APPROVED"
+  | "ORGANIZER_REJECTED";
 export type MessageChannel = "SMS";
 export const MESSAGE_STATUSES = ["PENDING", "SENT", "FAILED", "SKIPPED"] as const;
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
@@ -55,7 +61,19 @@ export type EventRescheduledPayload = {
   timezone: string;
 };
 
-export type MessagePayload = RegistrationConfirmationPayload | OrderConfirmationPayload | EventCancelledPayload | EventRescheduledPayload;
+/** An organizer application was approved: one SMS to the applicant saying how to start. */
+export type OrganizerApprovedPayload = { first_name: string; organization_name: string };
+
+/** An organizer application was rejected: one SMS to the applicant with the reason. */
+export type OrganizerRejectedPayload = OrganizerApprovedPayload & { reason: string };
+
+export type MessagePayload =
+  | RegistrationConfirmationPayload
+  | OrderConfirmationPayload
+  | EventCancelledPayload
+  | EventRescheduledPayload
+  | OrganizerApprovedPayload
+  | OrganizerRejectedPayload;
 
 /**
  * A message queued in the same transaction as the change it reports (spec rule 5) and delivered after commit by the
@@ -63,10 +81,12 @@ export type MessagePayload = RegistrationConfirmationPayload | OrderConfirmation
  */
 export class MessageOutbox extends Model<InferAttributes<MessageOutbox>, InferCreationAttributes<MessageOutbox>> {
   declare id: CreationOptional<string>;
-  declare organization_id: string;
-  /** The registration it reports, or (Phase 7) the order: exactly one is set. */
+  /** null only for a message about an organizer application that made no organization. */
+  declare organization_id: string | null;
+  /** What it reports: a registration, (Phase 7) an order, or an organizer application. Exactly one is set. */
   declare registration_id: string | null;
   declare order_id: string | null;
+  declare organizer_application_id: CreationOptional<string | null>;
   declare kind: MessageKind;
   declare channel: MessageChannel;
   declare recipient: string;
@@ -86,9 +106,10 @@ export type MessageOutboxRow = InferAttributes<MessageOutbox>;
 MessageOutbox.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true, allowNull: false },
-    organization_id: { type: DataTypes.UUID, allowNull: false },
+    organization_id: { type: DataTypes.UUID, allowNull: true },
     registration_id: { type: DataTypes.UUID, allowNull: true },
     order_id: { type: DataTypes.UUID, allowNull: true },
+    organizer_application_id: { type: DataTypes.UUID, allowNull: true },
     kind: { type: DataTypes.STRING(40), allowNull: false },
     channel: { type: DataTypes.STRING(20), allowNull: false },
     recipient: { type: DataTypes.STRING(32), allowNull: false },

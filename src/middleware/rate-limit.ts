@@ -46,6 +46,13 @@ export const publicRegistrationLimiter = createJsonRateLimiter({
   message: "Too many registration attempts",
 });
 
+/** Organizer applications: a few tries a minute per IP is plenty for one long form. */
+export const organizerApplicationLimiter = createJsonRateLimiter({
+  windowMs: 60_000,
+  limit: 10,
+  message: "Too many tries. Wait a minute and send it again",
+});
+
 export const authRefreshLimiter = createJsonRateLimiter({
   windowMs: 60_000,
   limit: 20,

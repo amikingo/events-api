@@ -9,6 +9,7 @@ import { eventsRouter } from "./events.js";
 import { grantableModulesRouter } from "./grantable-modules.js";
 import { modulesRouter } from "./modules.js";
 import { organizationsRouter } from "./organizations.js";
+import { myOrganizerApplicationRouter, organizerApplicationsRouter } from "./organizer-applications.js";
 import { personsRouter } from "./persons.js";
 import { platformRouter } from "./platform.js";
 import { ordersRouter } from "./orders.js";
@@ -49,9 +50,11 @@ router.use("/organizations/:organizationId/role-templates", organizationRoleTemp
 router.use("/organizations/:organizationId/grantable-modules", grantableModulesRouter);
 router.use("/role-templates", roleTemplatesRouter); // platform scope: the Super Admin's template library
 router.use("/modules", modulesRouter); // platform scope: the menu and permission list
+router.use("/platform/organizer-applications", organizerApplicationsRouter); // platform scope: approve or reject
 router.use("/platform", platformRouter); // platform scope: platform roles and platform staff
 router.use("/organizations/:organizationId", staffAssignmentsRouter); // /staff-assignments, /staff-lookup
 router.use("/public", publicEventsRouter); // no login: catalog and event pages
+router.use("/customer/organizer-application", myOrganizerApplicationRouter); // apply to become an organizer
 router.use("/customer", customerRouter); // a signed-in guest's own data (My Tickets)
 router.use("/payments", paymentsRouter); // no login: Cheche Pay's callback
 

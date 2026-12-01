@@ -307,3 +307,22 @@ Tenant-scoped metadata for stored files; uploading arrives in 3d.
   tenant composite FKs to the batch and the registration, `idx_ticket_batch_return_batch`.
 - `event.online_sales` (`20261213000003`): boolean, default true; false closes new public checkout (paper only).
 - See `docs/ticket-batches.md`.
+
+### Organizer applications
+- `organizer_application` (new, `20261214000000`): a request to become an organizer. Platform data, not tenant-owned:
+  `organization_id` is set when approved (FK `organization`, restrict).
+  - **columns:** `user_id`, `mobile`, `full_name`, `email`, organization details, `social_links` and `categories`
+    (JSONB), experience answers, optional bank account, `terms_version`, `terms_accepted_at`, `status`,
+    `review_note`, `reviewed_by`, `reviewed_at`, timestamps;
+  - **keys:** `uq_organizer_application_pending_user` (one waiting application per person), indexes by person and by
+    status; **checks:** the fixed answers, status, bank all-or-none, and that a decision has its time, organization
+    (approved) or reason (rejected).
+- `message_outbox` (`20261214000001`): `organizer_application_id` (FK, restrict), the kinds `ORGANIZER_APPROVED` and
+  `ORGANIZER_REJECTED`, `organization_id` nullable only for application messages (`ck_message_outbox_organization`),
+  and `ck_message_outbox_one_subject` counts all three subjects.
+- See `docs/organizer-applications.md`.
+- `organizer_application.contact_role` and `organizer_document` (new, `20261215000000`): the applicant's business
+  licence, bytes included (private).
+  - **keys:** `uq_organizer_document_unattached_user`, `uq_organizer_document_application`; FK to the application
+    (cascade); **checks:** `ck_organizer_document_type`, `ck_organizer_document_size` (1 byte to 5 MB).
+

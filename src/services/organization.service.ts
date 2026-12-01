@@ -107,6 +107,27 @@ async function createOrganizationInTransaction(
   return { organization, branches: [defaultBranch], roles };
 }
 
+/**
+ * An organization with its first Owner, in the caller's transaction. The caller holds the person's assignment lock
+ * and has checked that they aren't staff anywhere yet.
+ */
+async function createOrganizationWithOwnerInTransaction(
+  draft: OrganizationDraft,
+  ownerUserId: string,
+  actorId: string | null,
+  transaction: Transaction,
+): Promise<{ organization: OrganizationRow; branches: BranchRow[]; owner: { user_id: string; assignment_id: string } }> {
+  await staffRules.assertNotStaffElsewhere(ownerUserId, null, transaction);
+  const { organization, branches, roles } = await createOrganizationInTransaction(draft, actorId, transaction);
+  const ownerRole = roles.get(OWNER_ROLE_CODE);
+  if (!ownerRole) throw new Error(`Default role ${OWNER_ROLE_CODE} is missing from DEFAULT_TENANT_ROLES`);
+  const assignment = await userRoleRepository.create(
+    { user_id: ownerUserId, role_id: ownerRole.id, organization_id: organization.id, branch_id: null, created_by: actorId, updated_by: actorId },
+    { transaction },
+  );
+  return { organization, branches, owner: { user_id: ownerUserId, assignment_id: assignment.id } };
+}
+
 /** The slug is resolved first, so an unusable name is refused before any transaction opens. */
 async function createOrganization(
   input: OrganizationCreateInput,
@@ -128,21 +149,13 @@ async function createOrganization(
   if (input.owner_mobile !== undefined && !owner) throw new CentralAccountNotFoundError(undefined, { mobile: input.owner_mobile });
 
   return runTransaction(async (transaction) => {
-    if (owner) {
-      await userRoleRepository.lockAssignmentsOfUser(owner.userId, { transaction });
-      // A new organization's Owner may not be staff anywhere yet (one person, one organization).
-      await staffRules.assertNotStaffElsewhere(owner.userId, null, transaction);
+    if (!owner) {
+      const { organization, branches } = await createOrganizationInTransaction(draft, actorId, transaction);
+      return { organization, branches, owner: null };
     }
-    const { organization, branches, roles } = await createOrganizationInTransaction(draft, actorId, transaction);
-    if (!owner) return { organization, branches, owner: null };
-
-    const ownerRole = roles.get(OWNER_ROLE_CODE);
-    if (!ownerRole) throw new Error(`Default role ${OWNER_ROLE_CODE} is missing from DEFAULT_TENANT_ROLES`);
-    const assignment = await userRoleRepository.create(
-      { user_id: owner.userId, role_id: ownerRole.id, organization_id: organization.id, branch_id: null, created_by: actorId, updated_by: actorId },
-      { transaction },
-    );
-    return { organization, branches, owner: { user_id: owner.userId, assignment_id: assignment.id } };
+    // A new organization's Owner may not be staff anywhere yet (one person, one organization).
+    await userRoleRepository.lockAssignmentsOfUser(owner.userId, { transaction });
+    return createOrganizationWithOwnerInTransaction(draft, owner.userId, actorId, transaction);
   });
 }
 
@@ -196,6 +209,7 @@ export const organizationService = {
   createOrganization,
   changeOrganizationStatus,
   createOrganizationInTransaction,
+  createOrganizationWithOwnerInTransaction,
   resolveSlug,
   listOrganizations,
   getOrganization,
