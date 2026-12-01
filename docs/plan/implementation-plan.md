@@ -810,14 +810,28 @@ page and the one-ticket page (`/t/{code}`). The real date and time stay visible 
 | Cancelled, at any point | Cancelled | Cancelled |
 
 - **Cancelled wins** over every time-based label. Closed sales or a sold-out event never mean Ended.
-- **How it looks:** before the start, the caption above ticking Days, Hours, Min and Sec tiles (days only while there are
-  some). These are the same tiles as the door page's "Doors open in" countdown, now shared
-  (`components/countdown-tiles.tsx`), in theme colours on the public pages. Live now, Ended and Cancelled are one line.
-  - **Event page:** the tiles sit on a frosted panel under the schedule row.
-  - **Ticket page:** at the top of the details card.
+- **How it looks:**
+  - **Ticket page: one wallet-style pass** (chosen 1 December 2026, so the QR is on the first phone screen):
+    - **Top:** the event's cover or its generated artwork, darkened, with the organizer, the event name and a frosted
+      panel ticking Days, Hours, Min and Sec. Afterwards it shows "Live now" with a pulsing dot and the end time, or
+      "Ended" or "Cancelled" on a greyed-out cover.
+    - **A tear line,** then the ticket type, the real start, the door time and venue when set, the QR on white and the
+      8-character code.
+    - **Under it:** Full screen, Open map and See the event. Full screen, or tapping the QR, fills the screen with the
+      organizer's designed ticket picture, with Download, Share and Print.
+    - **The organizer's ticket design carries over:**
+      - its background picture replaces the cover;
+      - its logo sits in the cover strip's corner;
+      - its colour paints a strip along the top and the tear line (never the text, which must read in light and dark
+        mode);
+      - its note shows under the code;
+      - "hide venue" hides the venue line.
+  - **Event page:** the same frosted panel under the schedule row before the start. Afterwards, one line.
   - **Screen readers** hear whole minutes ("Event starts in 1 hr 30 min"), not every second.
-- **One shared calculation:** `lib/event-countdown.ts` (the labels, and `countdownParts`, which the door uses too),
-  displayed by `components/marketplace/event-countdown.tsx`.
+  - **The door page** keeps its own tile countdown (`components/countdown-tiles.tsx`).
+- **One shared calculation:** `lib/event-countdown.ts` (the labels, and `countdownParts`, which the door uses too). The
+  clock is `useCountdown` in `components/marketplace/event-countdown.tsx`. The panel is `countdown-glass.tsx`, and the
+  pass is `public/ticket-pass.tsx`.
 - **Keeping it current:** it updates when its text would change and when the tab comes back into view. Coming back also
   rechecks the schedule (at most every 30 seconds): the event page asks the server for the page again, and the ticket
   page reloads its ticket. A reschedule or cancellation shows straight away.
