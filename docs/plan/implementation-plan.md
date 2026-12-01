@@ -651,8 +651,9 @@ Details in `docs/authentication.md` and `docs/registrations.md` (Phase 10). UI b
 
 ### Phase 11 — Purchase-time pricing (27 November 2026)
 
-**Built; waiting on `npm run openapi`, `npm run check`, then `npm run db:migrate` (1 migration) and
-`TEST_DATABASE=1 npm test` (rows 111–115).** Migration `20261210000000-create-ticket-type-price-window`.
+**Done (27 November – 1 December 2026).** The project owner applied migration
+`20261210000000-create-ticket-type-price-window`, ran `TEST_DATABASE=1 npm test` (rows 111–115), and committed and
+pushed it.
 
 **What it covers:**
 - **Price windows:** each ticket type keeps its regular `price` and may have one-off `price_windows`
@@ -772,8 +773,11 @@ Details in `docs/events.md` (Phase 11).
 
 ### Ticket QR links, the one-ticket page and a clearer stub (1 December 2026)
 
-**Built; waiting on `npm run openapi`, `npm run check`, then `TEST_DATABASE=1 npm test` (row 122). No migration.**
-events-web needs `NEXT_PUBLIC_TICKET_LINK_BASE` set (for example `https://eventra-dev.duckdns.org`).
+**Done (1–2 December 2026).** No migration. `npm run check` passed (542 unit tests; the OpenAPI snapshot is up to
+date with the new operation, 141 in all). The project owner ran `TEST_DATABASE=1 npm test` (row 122), and committed and
+pushed the backend and the website. The project owner set `NEXT_PUBLIC_TICKET_LINK_BASE` for the deployed site. It's
+built into the website at image build time, like `NEXT_PUBLIC_API_URL`, so QRs there hold
+`https://eventra-dev.duckdns.org/t/{code}`. Without it, QRs stay code-only.
 
 **What it covers:**
 - **QR links:** every ticket's QR holds a short link, `{site}/t/{code}`. This replaces the Phase 8 "code only" choice.
@@ -786,19 +790,34 @@ events-web needs `NEXT_PUBLIC_TICKET_LINK_BASE` set (for example `https://eventr
 - **The one-ticket page:** `/t/{code}` on the website, backed by `GET /v1/public/tickets/{code}` (no login, rate
   limited, not cached).
   - **It shows** that pass and its event: event, ticket type, date, door time, venue with a map, and the ticket with
-    its QR.
+    its QR, laid out as one wallet-style pass with a countdown (see "Attendee countdown" below).
   - **It never shows** the buyer, price, order, payment, receipt, other tickets or door use.
   - **404:** held, returned, cancelled and unknown codes, and events never published.
 - **The compact stub:** the event name and ticket type stand out, with the date and door time underneath. The QR has
   its own white space, with the bold 8-character code under it and "Scan for ticket details.". Solid ink throughout,
   for thermal printers.
 
+**Still open (by hand, on the deployed site):**
+- a receipt-roll ticket printed on the MPT-II: a phone camera opens that ticket's page;
+- the door admits a link QR, then says "already checked in";
+- an older code-only ticket and a typed code are still admitted;
+- another site's QR is refused;
+- *Return unused tickets* reads link QRs.
+
 Details in `docs/registrations.md` ("Ticket QR links and the one-ticket page").
 
 ### Attendee countdown (1 December 2026)
 
-**Built in events-web only; no API change and no migration.** A countdown sits beside the schedule on the public event
-page and the one-ticket page (`/t/{code}`). The real date and time stay visible next to it.
+**Done (1–2 December 2026).** Built in events-web only; no API change and no migration. Typecheck and lint passed. The
+project owner checked it in the browser and committed and pushed it.
+
+A countdown sits beside the schedule on the public event page and the one-ticket page (`/t/{code}`). The real date and
+time stay visible next to it. The design went through several rounds with the project owner:
+1. a text line;
+2. door-style tiles;
+3. a frosted panel on the cover;
+4. the one-ticket page as a single pass, with the organizer's design carried over and their ticket picture behind Full
+   screen.
 
 | Moment | Event page | Ticket page |
 |---|---|---|
