@@ -756,8 +756,9 @@ Details in `docs/ticket-batches.md`.
 
 ### Percentage price windows (1 December 2026)
 
-**Built; waiting on `npm run openapi`, `npm run check`, then `npm run db:migrate` (1 migration) and
-`TEST_DATABASE=1 npm test` (row 121).** Migration `20261214000000-add-price-window-percent`.
+**Done (1 December 2026).** `npm run check` passed; the project owner applied migration
+`20261214000000-add-price-window-percent`, ran `TEST_DATABASE=1 npm test` (row 121), and committed and pushed the
+backend and the website. The temporary server's deploy applies the migration itself.
 
 **What it covers:**
 - **Percent windows:** a price window can be a **percent** of the regular price (−100 to +500, one decimal) instead of
