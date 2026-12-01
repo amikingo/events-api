@@ -5,9 +5,10 @@ import { toPlainList } from "../utils/sequelize.js";
 import { txOptions, type RepoOptions } from "./helpers.js";
 
 /** Explicit projection: never `SELECT *`. Every read and write is keyed by organization_id + event_id. */
-const attributes = ["id", "organization_id", "event_id", "ticket_type_id", "starts_at", "ends_at", "price", "created_at", "created_by"] as const satisfies readonly (keyof TicketTypePriceWindowRow)[];
+const attributes = ["id", "organization_id", "event_id", "ticket_type_id", "starts_at", "ends_at", "price", "percent", "created_at", "created_by"] as const satisfies readonly (keyof TicketTypePriceWindowRow)[];
 
-export type PriceWindowValues = { starts_at: Date; ends_at: Date | null; price: string };
+/** Exactly one of `price` (exact) and `percent` (of the regular price) is set. */
+export type PriceWindowValues = { starts_at: Date; ends_at: Date | null; price: string | null; percent: string | null };
 
 async function listByTicketTypes(organizationId: string, eventId: string, ticketTypeIds: readonly string[], options: RepoOptions = {}): Promise<TicketTypePriceWindowRow[]> {
   if (ticketTypeIds.length === 0) return [];

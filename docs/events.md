@@ -288,11 +288,22 @@ and gate rules, whatever they paid.
 
 **Setting prices** (the existing `POST` and `PATCH …/ticket-types`, with Events › create or update):
 - `price` stays the **regular price**.
-- `price_windows` (optional, up to 20) is a list of one-off prices: `[{ starts_at, ends_at?, price }]`.
+- `price_windows` (optional, up to 20) is a list of one-off prices: `[{ starts_at, ends_at?, price }]` or
+  `[{ starts_at, ends_at?, percent }]`.
   - Times are instants with an offset or `Z`, shown in the event's IANA time zone.
   - `starts_at` is included and `ends_at` excluded. Leaving `ends_at` out means the price lasts until staff change the
     schedule.
   - `price` is a decimal string in the ticket type's currency; `"0"` makes it free.
+  - **Or** `percent` (added 1 December 2026): a percentage of the regular price, from `-100` (free) to `500`, with at
+    most one decimal.
+    - **The sum:** the window's price is the regular price × (100 + percent)%, rounded to the nearest whole birr
+      (halves up), worked out at each new order. It **follows** the regular price: a +40% window gives 700 while the
+      regular price is 500, and 840 once it's 600.
+    - **Orders already made** keep their prices.
+    - **Both or neither** (a `price` and a `percent`, or no price at all) is a 400.
+    - **Replies:** each window shows its `percent` (null for an exact price) and the `price` it gives right now.
+    - **Storage:** `ticket_type_price_window.percent` (migration `20261214000000`). Exactly one of `price` and
+      `percent` is set.
   - Windows of one type may not overlap. Two open-ended windows overlap, and so does an open-ended window followed by
     another. Adjacent windows (one ends where the next starts) are fine.
 - **On PATCH:** leaving `price_windows` out keeps the schedule, a list replaces it as a whole, and `[]` clears it.

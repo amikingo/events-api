@@ -9,6 +9,7 @@ import { ticketTypePriceWindowRepository, type PriceWindowValues } from "../src/
 import { ticketTypeRepository } from "../src/repositories/ticket-type.repository.js";
 import { transactionManager } from "../src/services/helpers.js";
 import { ticketTypeService } from "../src/services/ticket-type.service.js";
+import { ticketTypeUpdateSchema } from "../src/validators/ticket-type.js";
 import { eventRow, IDS, organizationRow, ticketTypeRow } from "./helpers/fixtures.js";
 
 /** The ticket type service against mocked repositories and a fake transaction: no database needed. */
@@ -129,8 +130,8 @@ test("price and audience can change later; the currency can't be sent", async ()
 
 const at = (time: string) => new Date(`2027-07-01T${time}:00+03:00`);
 const EVENING = { starts_at: at("18:00"), ends_at: at("20:00"), price: "700.00" };
-const storedWindows = (windows: readonly PriceWindowValues[]) =>
-  windows.map((window, index) => ({ ...window, id: `window-${index}`, organization_id: IDS.orgA, event_id: IDS.event, ticket_type_id: IDS.ticketType, created_at: new Date(), created_by: IDS.user }));
+const storedWindows = (windows: readonly (Omit<PriceWindowValues, "percent"> & { percent?: string | null })[]) =>
+  windows.map((window, index) => ({ percent: null, ...window, id: `window-${index}`, organization_id: IDS.orgA, event_id: IDS.event, ticket_type_id: IDS.ticketType, created_at: new Date(), created_by: IDS.user }));
 
 test("Phase 11: a schedule replaces the old one as a whole under the event and ticket-type locks; the reply keeps the regular price apart from the effective one", async () => {
   const findEvent = mock.method(eventRepository, "findByOrganizationAndId", async () => eventRow({ status: "PUBLISHED" }));
@@ -149,7 +150,11 @@ test("Phase 11: a schedule replaces the old one as a whole under the event and t
 
   const [org, event, typeId, windows, actor, options] = replace.mock.calls[0]?.arguments ?? [];
   assert.deepEqual([org, event, typeId, actor, options], [IDS.orgA, IDS.event, IDS.ticketType, IDS.user, { transaction: FAKE_TX }]);
-  assert.deepEqual(windows, [earlier, open], "an omitted end is stored as null");
+  assert.deepEqual(
+    windows,
+    [earlier, open].map((window) => ({ ...window, percent: null })),
+    "an omitted end is stored as null; exact prices carry no percent",
+  );
   assert.deepEqual(findEvent.mock.calls[0]?.arguments.slice(2), [{ transaction: FAKE_TX, lock: true }], "the event first");
   assert.deepEqual(findType.mock.calls[0]?.arguments.slice(3), [{ transaction: FAKE_TX, lock: true }], "then the ticket type");
   assert.deepEqual([reply.price, reply.effective_price, reply.effective_is_free, reply.price_valid_until], ["500.00", "650.00", false, null]);
@@ -201,4 +206,27 @@ test("Phase 11: a new ticket type may come with its schedule, stored in the same
   assert.equal(replace.mock.calls[0]?.arguments[5]?.transaction, FAKE_TX);
   assert.equal(created.price_windows.length, 2);
   assert.equal(created.price, "500.00");
+});
+
+test("a percentage window is stored as its percent (no price) and shows the price it gives now; giving both or neither is refused", async () => {
+  mock.method(eventRepository, "findByOrganizationAndId", async () => eventRow({ status: "PUBLISHED" }));
+  mock.method(ticketTypeRepository, "findByEventAndId", async () => ticketTypeRow({ price: "500.00" }));
+  mock.method(ticketTypeRepository, "updateByEventAndId", async () => ticketTypeRow({ price: "500.00" }));
+  const replace = mock.method(
+    ticketTypePriceWindowRepository,
+    "replaceForTicketType",
+    async (_o: string, _e: string, _id: string, windows: readonly PriceWindowValues[], _actor: string | null, _options: { transaction: Transaction }) => storedWindows(windows),
+  );
+  const now = { starts_at: new Date(Date.now() - 60_000), ends_at: new Date(Date.now() + 3_600_000) };
+
+  const reply = await ticketTypeService.updateTicketType(IDS.orgA, IDS.event, IDS.ticketType, { price_windows: [{ ...now, percent: 40 }] }, IDS.user);
+  assert.deepEqual(replace.mock.calls[0]?.arguments[3], [{ ...now, price: null, percent: "40.0" }]);
+  assert.deepEqual([reply.price_windows[0]?.percent, reply.price_windows[0]?.price, reply.effective_price], [40, "700.00", "700.00"]);
+
+  // The request validator takes instants as text, as every request sends them.
+  const sent = { starts_at: now.starts_at.toISOString(), ends_at: now.ends_at.toISOString() };
+  for (const window of [{ ...sent }, { ...sent, price: "700", percent: 40 }, { ...sent, percent: 12.25 }, { ...sent, percent: -101 }, { ...sent, percent: 501 }]) {
+    assert.equal(ticketTypeUpdateSchema.safeParse({ price_windows: [window] }).success, false, JSON.stringify(window));
+  }
+  assert.equal(ticketTypeUpdateSchema.safeParse({ price_windows: [{ ...sent, percent: -12.5 }] }).success, true, "one decimal is fine");
 });

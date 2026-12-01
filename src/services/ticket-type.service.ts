@@ -58,7 +58,14 @@ function assertWindows(windows: readonly PriceWindowInput[]): void {
   }
 }
 
-const windowValues = (windows: readonly PriceWindowInput[]) => windows.map((window) => ({ starts_at: window.starts_at, ends_at: window.ends_at ?? null, price: window.price }));
+const windowValues = (windows: readonly PriceWindowInput[]) =>
+  windows.map((window) => ({
+    starts_at: window.starts_at,
+    ends_at: window.ends_at ?? null,
+    price: window.price ?? null,
+    // Stored with one decimal (NUMERIC(5,1)).
+    percent: window.percent === undefined ? null : window.percent.toFixed(1),
+  }));
 
 async function windowsOf(organizationId: string, eventId: string, ticketTypeId: string, transaction: Transaction): Promise<TicketTypePriceWindowRow[]> {
   return ticketTypePriceWindowRepository.listByTicketTypes(organizationId, eventId, [ticketTypeId], { transaction });

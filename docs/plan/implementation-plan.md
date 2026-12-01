@@ -754,3 +754,18 @@ Details in `docs/ticket-batches.md`.
     - check whether adding staff with a new account (`create-verified`) and clearing a middle name in profile
       editing hit the same rule.
 
+### Percentage price windows (1 December 2026)
+
+**Built; waiting on `npm run openapi`, `npm run check`, then `npm run db:migrate` (1 migration) and
+`TEST_DATABASE=1 npm test` (row 121).** Migration `20261214000000-add-price-window-percent`.
+
+**What it covers:**
+- **Percent windows:** a price window can be a **percent** of the regular price (−100 to +500, one decimal) instead of
+  an exact price.
+- **The sum:** worked out at each new order (regular price × (100 + percent)%), rounded to the nearest whole birr,
+  so it follows later regular-price changes. Orders keep their prices.
+- **Your decisions:** the window follows the regular price; whole-birr rounding; discounts and increases both allowed.
+- **The website:** the price windows editor offers *Exact price* or *% of regular* per window and shows the result.
+
+Details in `docs/events.md` (Phase 11).
+

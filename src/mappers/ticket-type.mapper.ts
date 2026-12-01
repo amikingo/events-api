@@ -1,9 +1,10 @@
 import type { TicketTypeRow } from "../models/ticket-type.js";
 import type { TicketTypePriceWindowRow } from "../models/ticket-type-price-window.js";
 import { isZeroAmount } from "../utils/money.js";
-import { effectivePrice } from "../utils/ticket-pricing.js";
+import { effectivePrice, windowPrice } from "../utils/ticket-pricing.js";
 
-export type PriceWindowDto = { id: string; starts_at: Date; ends_at: Date | null; price: string };
+/** `percent` is set for a percentage window (null for an exact price); `price` is what the window costs right now. */
+export type PriceWindowDto = { id: string; starts_at: Date; ends_at: Date | null; price: string; percent: number | null };
 
 /**
  * A ticket type for staff (Phase 11). `price` stays the editable regular price; `price_windows` is the schedule;
@@ -22,7 +23,13 @@ export function toTicketTypeDto(ticketType: TicketTypeRow, windows: readonly Tic
   const quote = effectivePrice(ticketType.price, sorted, now);
   return {
     ...ticketType,
-    price_windows: sorted.map((window) => ({ id: window.id, starts_at: window.starts_at, ends_at: window.ends_at, price: window.price })),
+    price_windows: sorted.map((window) => ({
+      id: window.id,
+      starts_at: window.starts_at,
+      ends_at: window.ends_at,
+      price: windowPrice(window, ticketType.price),
+      percent: window.percent === null ? null : Number(window.percent),
+    })),
     effective_price: quote.price,
     effective_is_free: isZeroAmount(quote.price),
     price_valid_until: quote.valid_until,
