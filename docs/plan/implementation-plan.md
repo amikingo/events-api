@@ -795,3 +795,30 @@ events-web needs `NEXT_PUBLIC_TICKET_LINK_BASE` set (for example `https://eventr
 
 Details in `docs/registrations.md` ("Ticket QR links and the one-ticket page").
 
+### Attendee countdown (1 December 2026)
+
+**Built in events-web only; no API change and no migration.** A countdown sits beside the schedule on the public event
+page and the one-ticket page (`/t/{code}`). The real date and time stay visible next to it.
+
+| Moment | Event page | Ticket page |
+|---|---|---|
+| Before doors open (doors earlier than the start) | Event starts in … | Doors open in … |
+| Doors open, not started | Event starts in … | Doors are open · Event starts in … |
+| Before the start, no earlier door time | Event starts in … | Event starts in … |
+| From the start up to the end | Live now | Live now |
+| At or after the end | Ended | Ended |
+| Cancelled, at any point | Cancelled | Cancelled |
+
+- **Cancelled wins** over every time-based label. Closed sales or a sold-out event never mean Ended.
+- **How it looks:** before the start, the caption above ticking Days, Hours, Min and Sec tiles (days only while there are
+  some). These are the same tiles as the door page's "Doors open in" countdown, now shared
+  (`components/countdown-tiles.tsx`), in theme colours on the public pages. Live now, Ended and Cancelled are one line.
+  - **Event page:** the tiles sit on a frosted panel under the schedule row.
+  - **Ticket page:** at the top of the details card.
+  - **Screen readers** hear whole minutes ("Event starts in 1 hr 30 min"), not every second.
+- **One shared calculation:** `lib/event-countdown.ts` (the labels, and `countdownParts`, which the door uses too),
+  displayed by `components/marketplace/event-countdown.tsx`.
+- **Keeping it current:** it updates when its text would change and when the tab comes back into view. Coming back also
+  rechecks the schedule (at most every 30 seconds): the event page asks the server for the page again, and the ticket
+  page reloads its ticket. A reschedule or cancellation shows straight away.
+
