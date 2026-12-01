@@ -672,9 +672,10 @@ Details in `docs/events.md` and `docs/registrations.md` (Phase 11). UI brief: `d
 
 ### Printed ticket batches (29 November 2026)
 
-**Backend built; waiting on `npm run openapi`, `npm run check`, then `npm run db:migrate` (4 migrations) and
-`TEST_DATABASE=1 npm test` (rows 116–120).** Migrations `20261213000000`–`000003`: `ticket_batch`,
-`registration.batch_id`, `ticket_batch_return`, `event.online_sales`. The web print sheet comes next.
+**Backend: done (30 November 2026).** `npm run check` passed; the project owner applied migrations
+`20261213000000`–`000003` (`ticket_batch`, `registration.batch_id`, `ticket_batch_return`, `event.online_sales`), ran
+`TEST_DATABASE=1 npm test` (rows 116–120) and pushed. The temporary server's deploy runs these migrations itself.
+**Website: done (30 November – 1 December 2026)**, built in events-web and pushed (see "The website" below).
 
 **What it covers:**
 - **Batches:** staff set aside places of one ticket type as paper tickets at a fixed face value. Endpoints, under
@@ -691,8 +692,65 @@ Details in `docs/events.md` and `docs/registrations.md` (Phase 11). UI brief: `d
 - **Blank tickets** need every attendee detail to be optional. Otherwise guests are registered first and their order
   tickets are printed.
 
+**The website (events-web):**
+- **Printed tickets tab** beside Guests and Orders: each batch with exactly Issued, Returned and Scanned, and its
+  creation date (printing itself isn't recorded: the browser doesn't report it).
+  - *Print a batch*: ticket type, quantity and face value; no shop, seller or place of sale.
+  - The batch page: Print tickets and Return unused tickets.
+  - A *Print tickets* shortcut in the event's actions menu.
+  - When printing isn't possible (the event has ended, or is closed or cancelled), the button is greyed out with the
+    reason.
+- **Print screen**, shared by batches, reprints and a single registered ticket (from its order):
+  - **Presets:** artwork on A4, pocket 90 × 50 mm, receipt roll 80 and 58 mm, wristband, badge / lanyard, one
+    ticket-sized page each, and Custom.
+  - **Design picker:** the event's design (or Poster when none is saved), any of the 20 ready-made designs, the compact
+    stub, the wristband or the badge. It applies to this print only.
+  - **Settings:** finished size in mm (artwork keeps its proportions); paper (A4, A5, A3, Letter, custom or
+    ticket-sized); orientation; one or as many as fit; margin and cut lines.
+    - Turn each ticket 90° (for printers that feed lengthwise).
+    - Match a die-cut sheet template (first ticket's offsets and the gaps).
+    - Black and white for thermal printers.
+    - The wristband's printable area.
+  - **Rules for every format:** each ticket's own code and QR; the stored face value; the event's name and price rules,
+    plus a *Show the price* switch for this print.
+  - **Preview:** to scale, with tickets per page, pages and the printed QR size. Printing stops when a ticket doesn't
+    fit or the QR would be under 15 mm, with a warning under 20 mm.
+  - **Printing:** one print job for the whole selection (system dialog or Save as PDF), at actual size, never split
+    across pages. Reprints skip used, returned and cancelled tickets by default.
+- **Mobile printer** (1 December 2026), adapted from Bora's proven code (`bora-amusement-park/src/lib/thermal.ts`):
+  - **Routes:** Web Bluetooth from Chrome or Edge, a USB cable (Web Serial), or the RawBT app on Android.
+  - **What's sent:** the compact stub at the printer's width, or the chosen design dithered to black and white, one
+    ticket at a time, with *Continue from ticket N* after an interruption.
+  - **Printer options:** 58 or 80 mm paper, choose another printer, Safe mode, Forget printer, and a preview.
+  - **Tested by the project owner on an MPT-II from Chrome on macOS.** `chrome://bluetooth-internals` only shows that
+    printer's classic pairing record (`UNSUPPORTED_DEVICE`); its BLE side is reached through the chooser.
+- **Returns:** scan with the camera or type and paste codes, check the list (newest first), return them together,
+  and see each code's outcome.
+- **Elsewhere:** a *Sell online* switch on the event form; "sold in person" on the public page of a paper-only event;
+  printed tickets marked in the guest list and at the door.
+
+**Still to check physically:**
+- **Gate scans:** a real ticket scanned at the gate for each format (sheet, pocket, receipt roll, wristband fastened,
+  badge in its holder).
+- **Mobile printer:** a full batch, and the RawBT and USB routes.
+
 **Note:** this phase was started in another session. That session left the work uncommitted, without database rows
 and without a regenerated OpenAPI snapshot. This session finished those parts.
 
 Details in `docs/ticket-batches.md`.
+
+### Public event link and guest sign-up fix (30 November – 1 December 2026)
+
+- **Public link:** a published event's actions menu offers *Copy public link*, *Open public page* and *Share* (the
+  phone's share sheet, or copy on a computer). Its details show the full link (`{site}/events/{organizer}/{web
+  address}`), taken from the address the admin is opened from. Website only.
+- **Guest sign-up needs a middle name:** auth-cheche's live server refuses a sign-up without one ("Middlename cannot
+  be empty"), although its published API docs (`/api/v1/swagger/doc.json`) list only `mobile` and `password` as
+  required.
+  - **What changed:** `POST /v1/auth/customer/signup` now requires `middle_name` and sends it as `middlename`. The
+    sign-up form has a required *Middle name* field ("Your father's name"). `npm run check` passed.
+  - **Still open:**
+    - tell the auth-cheche team their docs are out of date;
+    - check whether adding staff with a new account (`create-verified`) and clearing a middle name in profile
+      editing hit the same rule.
 
