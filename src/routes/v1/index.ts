@@ -26,6 +26,8 @@ import { ticketBatchesRouter } from "./ticket-batches.js";
 import { ticketDesignRouter } from "./ticket-design.js";
 import { ticketTypesRouter } from "./ticket-types.js";
 import { venuesRouter } from "./venues.js";
+import { websiteIntegrationRouter } from "./website-integration.js";
+import { websiteKeysRouter } from "./website-keys.js";
 
 /** The v1 mount table. One literal registration per resource router; each router mounted exactly once. */
 export const router = Router();
@@ -45,6 +47,7 @@ router.use("/organizations/:organizationId/events/:eventId/ticket-batches", tick
 router.use("/organizations/:organizationId/cheche-pay", chechePayCredentialsRouter); // platform scope: where the money goes
 router.use("/organizations/:organizationId/payment-cases", paymentCasesRouter); // Phase 8: refunds and payment issues
 router.use("/organizations/:organizationId/persons", personsRouter);
+router.use("/organizations/:organizationId/website-key", websiteKeysRouter); // the key an organizer gives their website
 router.use("/organizations/:organizationId/roles", rolesRouter);
 router.use("/organizations/:organizationId/role-templates", organizationRoleTemplatesRouter);
 router.use("/organizations/:organizationId/grantable-modules", grantableModulesRouter);
@@ -53,6 +56,7 @@ router.use("/modules", modulesRouter); // platform scope: the menu and permissio
 router.use("/platform/organizer-applications", organizerApplicationsRouter); // platform scope: approve or reject
 router.use("/platform", platformRouter); // platform scope: platform roles and platform staff
 router.use("/organizations/:organizationId", staffAssignmentsRouter); // /staff-assignments, /staff-lookup
+router.use("/integrations/website", websiteIntegrationRouter); // an organizer's own website, signed in with its key
 router.use("/public", publicEventsRouter); // no login: catalog and event pages
 router.use("/customer/organizer-application", myOrganizerApplicationRouter); // apply to become an organizer
 router.use("/customer", customerRouter); // a signed-in guest's own data (My Tickets)

@@ -137,6 +137,29 @@ export function toPublicEventCard(
   };
 }
 
+/** An event as an organizer's own website shows it: the public card with the description and its other times. */
+export type WebsiteEventDto = PublicEventCard &
+  Pick<PublicEventDetail, "description" | "doors_open_at" | "registration_opens_at" | "registration_closes_at">;
+
+export function toWebsiteEventDto(
+  event: PublicEventRow,
+  activeTicketTypes: TicketTypeRow[],
+  now: Date,
+  cover: CoverDto = null,
+  quotes: ReadonlyMap<string, PriceQuote> = new Map(),
+): WebsiteEventDto {
+  // Named one by one: the checkout form's settings stay with the Events app.
+  const { description, doors_open_at, registration_opens_at, registration_closes_at } = toPublicEventDetail(event, activeTicketTypes, now, cover, quotes);
+  const publicTypes = activeTicketTypes.filter((ticketType) => ticketType.audience === "PUBLIC");
+  return {
+    ...toPublicEventCard({ ...event, has_public_tickets: publicTypes.length > 0 }, now, cover, publicTypes, quotes),
+    description,
+    doors_open_at,
+    registration_opens_at,
+    registration_closes_at,
+  };
+}
+
 /** `activeTicketTypes`: the event's active ticket types; only PUBLIC ones are shown or count towards being open. */
 export function toPublicEventDetail(
   event: PublicEventRow,

@@ -30,6 +30,8 @@ import * as ticketDesign from "../validators/ticket-design.js";
 import * as ticketType from "../validators/ticket-type.js";
 import * as venue from "../validators/venue.js";
 import * as venueLocation from "../validators/venue-location.js";
+import * as websiteIntegration from "../validators/website-integration.js";
+import * as websiteKey from "../validators/website-key.js";
 
 export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
 
@@ -46,8 +48,8 @@ export type ApiOperation = {
   summary: string;
   description?: string;
   tags: string[];
-  /** customer: a guest's Cheche access token (Phase 6); customer-optional: public, personalized when one is sent. */
-  auth: "staff" | "refresh-cookie" | "customer-refresh-cookie" | "customer" | "customer-optional" | "public";
+  /** customer: a guest's Cheche access token (Phase 6); customer-optional: public, personalized when one is sent; website-key: an organizer's website key. */
+  auth: "staff" | "refresh-cookie" | "customer-refresh-cookie" | "customer" | "customer-optional" | "website-key" | "public";
   successStatus: 200 | 201 | 204;
   /** A success reply that is a file rather than the JSON envelope (the guest list export). Errors stay JSON. */
   successContent?: "text/csv" | "application/octet-stream";
@@ -95,6 +97,15 @@ export const v1Operations: readonly ApiOperation[] = [
   { method: "patch", path: "/v1/organizations/{organizationId}", contract: organization.updateOrganizationSettingsRequest, bodyComponent: "OrganizationSettingsUpdateRequest", summary: "Edit the organization's name, description and defaults (country, timezone, default_currency). The slug never changes. Existing events keep their own timezone", tags: ["Organizations"], auth: "staff", successStatus: 200 },
   { method: "patch", path: "/v1/organizations/{organizationId}/status", contract: organization.changeOrganizationStatusRequest, bodyComponent: "StatusChangeRequest", summary: "Switch a tenant off or back on (platform Super Admin only). Switched off, its staff can't act (organization_inactive) and its events leave the catalog; nothing is deleted", tags: ["Organizations"], auth: "staff", successStatus: 200 },
   { method: "get", path: "/v1/organizations/{organizationId}", contract: organization.getOrganizationRequest, summary: "Read one tenant", tags: ["Organizations"], auth: "staff", successStatus: 200 },
+
+  // --- Website keys: an organizer's own website reads its events and totals ------------------------------
+  { method: "get", path: "/v1/organizations/{organizationId}/website-key", contract: websiteKey.getWebsiteKeyRequest, summary: "The organizer's website key in use (last 4 characters, what it shares, when a website last read with it), or null. Needs ORGANIZATIONS update", description: "The key itself is never returned. Errors: 404 unknown organization.", tags: ["Website keys"], auth: "staff", successStatus: 200 },
+  { method: "post", path: "/v1/organizations/{organizationId}/website-key", contract: websiteKey.createWebsiteKeyRequest, bodyComponent: "WebsiteKeyCreateRequest", summary: "Make the organizer's website key. The reply's website_key is shown this once only. Left out, public events are shared and the totals are not. Needs ORGANIZATIONS update", description: "One key per organizer is in use. Errors: 404 unknown organization, 409 website_key_exists, 409 organization_inactive.", tags: ["Website keys"], auth: "staff", successStatus: 201 },
+  { method: "patch", path: "/v1/organizations/{organizationId}/website-key", contract: websiteKey.updateWebsiteKeyRequest, bodyComponent: "WebsiteKeyUpdateRequest", summary: "Change what the website key shares (events, registration_totals, check_in_totals); it applies to the next read. Needs ORGANIZATIONS update", description: "Errors: 404 when there is no key.", tags: ["Website keys"], auth: "staff", successStatus: 200 },
+  { method: "delete", path: "/v1/organizations/{organizationId}/website-key", contract: websiteKey.revokeWebsiteKeyRequest, summary: "Cancel the website key: the website stops getting anything. Needs ORGANIZATIONS update", description: "Errors: 404 when there is no key.", tags: ["Website keys"], auth: "staff", successStatus: 204 },
+  { method: "get", path: "/v1/integrations/website/context", contract: websiteIntegration.getWebsiteContextRequest, summary: "Whose key this is (organization id, name, slug) and what it shares", description: "Errors: 401 invalid_website_key (unknown or cancelled), 409 organization_inactive, 429 rate_limited (60 a minute per key; 30 refused keys a minute per IP).", tags: ["Website keys"], auth: "website-key", successStatus: 200 },
+  { method: "get", path: "/v1/integrations/website/events", contract: websiteIntegration.listWebsiteEventsRequest, summary: "The key's organizer's upcoming and live public events, with description, doors open and registration times", description: "The same events as the public catalog. Errors: 401 invalid_website_key, 403 not_shared, 409 organization_inactive, 429 rate_limited.", tags: ["Website keys"], auth: "website-key", successStatus: 200 },
+  { method: "get", path: "/v1/integrations/website/event-totals", contract: websiteIntegration.listWebsiteEventTotalsRequest, summary: "Per event: registration totals (capacity, confirmed, remaining) and the check-in count, each null when not shared. At most 25 events a page", description: "Published or closed events that haven't ended more than 30 days ago, latest first. Numbers only, nothing about a person or money. Errors: 401 invalid_website_key, 403 not_shared (neither total is shared), 409 organization_inactive, 429 rate_limited.", tags: ["Website keys"], auth: "website-key", successStatus: 200 },
 
   // --- Branches -------------------------------------------------------------------------------
   { method: "post", path: "/v1/organizations/{organizationId}/branches", contract: branch.createBranchRequest, bodyComponent: "BranchCreateRequest", summary: "Create a branch", tags: ["Branches"], auth: "staff", successStatus: 201 },
@@ -281,6 +292,7 @@ function securityFor(auth: ApiOperation["auth"]): Array<Record<string, string[]>
   if (auth === "customer-refresh-cookie") return [{ customerRefreshCookie: [] }];
   if (auth === "customer") return [{ customerBearer: [] }];
   if (auth === "customer-optional") return [{}, { customerBearer: [] }];
+  if (auth === "website-key") return [{ websiteKey: [] }];
   return [];
 }
 
@@ -375,6 +387,7 @@ export function buildV1Document(): OpenApiDocument {
         refreshCookie: { type: "apiKey", in: "cookie", name: STAFF_REFRESH_COOKIE },
         customerRefreshCookie: { type: "apiKey", in: "cookie", name: CUSTOMER_REFRESH_COOKIE },
         customerBearer: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "A guest's Cheche access token (from /v1/auth/customer/*)" },
+        websiteKey: { type: "http", scheme: "bearer", description: "An organizer's website key (evw_…), made under /v1/organizations/{organizationId}/website-key" },
       },
     },
   };

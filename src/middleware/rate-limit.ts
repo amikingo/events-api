@@ -1,4 +1,4 @@
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import type { ErrorEnvelope } from "../utils/http.js";
 import { normalizeEthiopianMobile } from "../utils/mobile.js";
@@ -7,7 +7,14 @@ import { normalizeEthiopianMobile } from "../utils/mobile.js";
  * Per-route limiter with the standard error envelope. Keyed by client IP (relies on `trust proxy`) unless a
  * `keyGenerator` is given.
  */
-export function createJsonRateLimiter(options: { windowMs: number; limit: number; message: string; keyGenerator?: (req: Request) => string }) {
+export function createJsonRateLimiter(options: {
+  windowMs: number;
+  limit: number;
+  message: string;
+  keyGenerator?: (req: Request) => string;
+  /** Count only the replies this returns false for (e.g. count refused keys, never good requests). */
+  requestWasSuccessful?: (req: Request, res: Response) => boolean;
+}) {
   const body: ErrorEnvelope = { success: false, error: { code: "rate_limited", message: options.message } };
   return rateLimit({
     windowMs: options.windowMs,
@@ -16,6 +23,7 @@ export function createJsonRateLimiter(options: { windowMs: number; limit: number
     legacyHeaders: false,
     message: body,
     ...(options.keyGenerator ? { keyGenerator: options.keyGenerator } : {}),
+    ...(options.requestWasSuccessful ? { skipSuccessfulRequests: true, requestWasSuccessful: options.requestWasSuccessful } : {}),
   });
 }
 
@@ -72,4 +80,23 @@ export const customerCodePerMobileLimiter = createJsonRateLimiter({
   limit: 3,
   message: "Too many codes were sent to this number. Wait 10 minutes and try again",
   keyGenerator: mobileRateLimitKey,
+});
+
+/** Guessing website keys: only refused keys count, per IP. Runs before the key is looked up. */
+export const websiteKeyFailureLimiter = createJsonRateLimiter({
+  windowMs: 60_000,
+  limit: 30,
+  message: "Too many requests with an invalid website key",
+  requestWasSuccessful: (_req, res) => res.statusCode !== 401,
+});
+
+/**
+ * Website reads, per key (many websites share one web builder server, so an IP limit would be shared too). Runs after
+ * requireWebsiteKeyAuthentication.
+ */
+export const websiteKeyReadLimiter = createJsonRateLimiter({
+  windowMs: 60_000,
+  limit: 60,
+  message: "Too many requests",
+  keyGenerator: (req) => `website-key:${req.auth?.kind === "website" ? req.auth.keyId : "none"}`,
 });

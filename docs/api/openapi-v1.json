@@ -1298,6 +1298,323 @@
         }
       }
     },
+    "/v1/organizations/{organizationId}/website-key": {
+      "get": {
+        "summary": "The organizer's website key in use (last 4 characters, what it shares, when a website last read with it), or null. Needs ORGANIZATIONS update",
+        "description": "The key itself is never returned. Errors: 404 unknown organization.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Make the organizer's website key. The reply's website_key is shown this once only. Left out, public events are shared and the totals are not. Needs ORGANIZATIONS update",
+        "description": "One key per organizer is in use. Errors: 404 unknown organization, 409 website_key_exists, 409 organization_inactive.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteKeyCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change what the website key shares (events, registration_totals, check_in_totals); it applies to the next read. Needs ORGANIZATIONS update",
+        "description": "Errors: 404 when there is no key.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteKeyUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel the website key: the website stops getting anything. Needs ORGANIZATIONS update",
+        "description": "Errors: 404 when there is no key.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/website/context": {
+      "get": {
+        "summary": "Whose key this is (organization id, name, slug) and what it shares",
+        "description": "Errors: 401 invalid_website_key (unknown or cancelled), 409 organization_inactive, 429 rate_limited (60 a minute per key; 30 refused keys a minute per IP).",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "websiteKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/website/events": {
+      "get": {
+        "summary": "The key's organizer's upcoming and live public events, with description, doors open and registration times",
+        "description": "The same events as the public catalog. Errors: 401 invalid_website_key, 403 not_shared, 409 organization_inactive, 429 rate_limited.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "websiteKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/website/event-totals": {
+      "get": {
+        "summary": "Per event: registration totals (capacity, confirmed, remaining) and the check-in count, each null when not shared. At most 25 events a page",
+        "description": "Published or closed events that haven't ended more than 30 days ago, latest first. Numbers only, nothing about a person or money. Errors: 401 invalid_website_key, 403 not_shared (neither total is shared), 409 organization_inactive, 429 rate_limited.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "websiteKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations/{organizationId}/branches": {
       "post": {
         "summary": "Create a branch",
@@ -8511,6 +8828,36 @@
         ],
         "additionalProperties": false
       },
+      "WebsiteKeyCreateRequest": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "boolean"
+          },
+          "registration_totals": {
+            "type": "boolean"
+          },
+          "check_in_totals": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WebsiteKeyUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "boolean"
+          },
+          "registration_totals": {
+            "type": "boolean"
+          },
+          "check_in_totals": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "BranchCreateRequest": {
         "type": "object",
         "properties": {
@@ -10851,6 +11198,11 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "A guest's Cheche access token (from /v1/auth/customer/*)"
+      },
+      "websiteKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An organizer's website key (evw_…), made under /v1/organizations/{organizationId}/website-key"
       }
     }
   }

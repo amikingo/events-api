@@ -584,3 +584,26 @@ export class GrantExceedsOwnAccessError extends AppError {
     super(message, { statusCode: 403, code: "grant_exceeds_own_access", details, cause: options?.cause });
   }
 }
+
+// ---------------------------------------------------------------------------
+// Website keys
+// ---------------------------------------------------------------------------
+
+/** An unknown or cancelled website key: the two are deliberately indistinguishable. */
+export class InvalidWebsiteKeyError extends AppError {
+  constructor(message = "This website key isn't valid", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 401, code: "invalid_website_key", details, cause: options?.cause });
+  }
+}
+
+export class DataNotSharedError extends AppError {
+  constructor(message = "The organizer doesn't share this with the website", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 403, code: "not_shared", details, cause: options?.cause });
+  }
+}
+
+export class WebsiteKeyExistsError extends AppError {
+  constructor(message = "This organizer already has a website key. Cancel it before making a new one", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "website_key_exists", details, cause: options?.cause });
+  }
+}

@@ -326,3 +326,13 @@ Tenant-scoped metadata for stored files; uploading arrives in 3d.
   - **keys:** `uq_organizer_document_unattached_user`, `uq_organizer_document_application`; FK to the application
     (cascade); **checks:** `ck_organizer_document_type`, `ck_organizer_document_size` (1 byte to 5 MB).
 
+
+### Website keys
+- `organization_website_key` (new, `20261216000000`): the key an organizer gives their own website.
+  - **columns:** `key_hash` (SHA-256; the key itself is never stored), `key_last4`, `share_events` (default true),
+    `share_registration_totals` and `share_check_in_totals` (default false), `last_read_at`, `revoked_at`,
+    `revoked_by`, audit columns;
+  - **keys:** FK `organization` (restrict), `uq_organization_website_key_organization_id_id`,
+    `uq_organization_website_key_key_hash`, and `uq_organization_website_key_in_use` (partial: one key not cancelled
+    per organization); **checks:** `ck_organization_website_key_key_hash`, `_last4`.
+- See `docs/website-keys.md`.

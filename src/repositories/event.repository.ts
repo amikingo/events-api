@@ -156,7 +156,7 @@ function publicIncludes(organizationSlug: string | undefined): Includeable[] {
  * start time, then id, so pages are stable.
  */
 async function listPublicCatalog(
-  filters: { now: Date; category?: string | undefined; organizationSlug?: string | undefined; limit: number; offset: number },
+  filters: { now: Date; category?: string | undefined; organizationSlug?: string | undefined; organizationId?: string | undefined; limit: number; offset: number },
   options: RepoOptions = {},
 ): Promise<{ rows: PublicEventRow[]; count: number }> {
   const { rows, count } = await AppEvent.findAndCountAll({
@@ -164,6 +164,7 @@ async function listPublicCatalog(
       status: "PUBLISHED",
       visibility: "PUBLIC",
       ends_at: { [Op.gt]: filters.now },
+      ...(filters.organizationId === undefined ? {} : { organization_id: filters.organizationId }),
       // Exact, case-insensitive category match (no wildcards).
       ...(filters.category === undefined
         ? {}
@@ -181,6 +182,29 @@ async function listPublicCatalog(
     ...txOptions(options),
   });
   return { rows: toPlainList<PublicEventRow>(rows), count };
+}
+
+/**
+ * One organizer's events for its own attendance figures: published or closed (any visibility, never drafts or
+ * cancelled events) and ending after `endsAfter`. Latest first.
+ */
+async function listPublishedEndingAfter(
+  organizationId: string,
+  filters: { endsAfter: Date; limit: number; offset: number },
+  options: RepoOptions = {},
+): Promise<{ rows: EventRow[]; count: number }> {
+  const { rows, count } = await AppEvent.findAndCountAll({
+    where: { organization_id: organizationId, status: ["PUBLISHED", "CLOSED"], ends_at: { [Op.gt]: filters.endsAfter } },
+    attributes: [...attributes],
+    order: [
+      ["starts_at", "DESC"],
+      ["id", "ASC"],
+    ],
+    limit: filters.limit,
+    offset: filters.offset,
+    ...txOptions(options),
+  });
+  return { rows: toPlainList<EventRow>(rows), count };
 }
 
 /**
@@ -207,5 +231,6 @@ export const eventRepository = {
   listByOrganization,
   updateByOrganizationAndId,
   listPublicCatalog,
+  listPublishedEndingAfter,
   findPublishedBySlugs,
 };
