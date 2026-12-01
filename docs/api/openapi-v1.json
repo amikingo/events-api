@@ -685,6 +685,378 @@
         }
       }
     },
+    "/v1/customer/organizer-application": {
+      "get": {
+        "summary": "Your newest organizer application (null when you never applied): status PENDING, APPROVED or REJECTED, and the reason when rejected",
+        "tags": [
+          "Organizer applications"
+        ],
+        "security": [
+          {
+            "customerBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Apply to become an organizer. Your name and mobile come from your Cheche account. accept_terms must be true; payout is optional and all-or-nothing",
+        "description": "Errors: 400 validation_error; 409 already_staff (the account already has a staff role); 409 application_pending; 429 rate_limited; 503 central_auth_unavailable.",
+        "tags": [
+          "Organizer applications"
+        ],
+        "security": [
+          {
+            "customerBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizerApplicationSubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/customer/organizer-application/document": {
+      "put": {
+        "summary": "Upload the business licence before applying; send its id as document_id. Uploading again replaces it. Stored privately",
+        "description": "Errors: 400 missing file, extra file or extra field; 409 already_staff or application_pending; 413 over 5 MB; 415 not a PDF, JPEG or PNG; 429 rate_limited.",
+        "tags": [
+          "Organizer applications"
+        ],
+        "security": [
+          {
+            "customerBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PDF, JPEG or PNG, up to 5 MB, checked by its contents. One file and no other fields."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/organizer-applications/{applicationId}/document": {
+      "get": {
+        "summary": "Download an application's business licence (platform scope, ORGANIZATIONS view), as an attachment with its own content type",
+        "description": "Errors: 404 not_found (no document).",
+        "tags": [
+          "Organizer applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "applicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/organizer-applications": {
+      "get": {
+        "summary": "Organizer applications, newest first (platform scope, ORGANIZATIONS view). Optional status filter. Bank details are not in the list",
+        "tags": [
+          "Organizer applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/organizer-applications/{applicationId}": {
+      "get": {
+        "summary": "One application in full, bank details included (platform scope, ORGANIZATIONS view)",
+        "tags": [
+          "Organizer applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "applicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/organizer-applications/{applicationId}/approve": {
+      "post": {
+        "summary": "Approve (platform scope, ORGANIZATIONS create): creates the organization and makes the applicant its Owner. Optional slug",
+        "description": "Errors: 404 not_found; 409 application_reviewed; 409 conflict (field slug, or field user_id when the applicant became staff meanwhile); 400 validation_error (a name that can't make a web address needs a slug). A refusal creates nothing.",
+        "tags": [
+          "Organizer applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "applicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizerApplicationApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/organizer-applications/{applicationId}/reject": {
+      "post": {
+        "summary": "Reject with a reason the applicant will read (platform scope, ORGANIZATIONS create). They may apply again",
+        "description": "Errors: 404 not_found; 409 application_reviewed.",
+        "tags": [
+          "Organizer applications"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "applicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizerApplicationRejectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations": {
       "post": {
         "summary": "Create a tenant (platform scope) with its OWNER and VIEWER roles. A hidden MAIN branch is always created; has_branches (default false) decides whether its staff see branches. Optional owner_mobile adds the first Owner in the same step",
@@ -909,6 +1281,323 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/website-key": {
+      "get": {
+        "summary": "The organizer's website key in use (last 4 characters, what it shares, when a website last read with it), or null. Needs ORGANIZATIONS update",
+        "description": "The key itself is never returned. Errors: 404 unknown organization.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Make the organizer's website key. The reply's website_key is shown this once only. Left out, public events are shared and the totals are not. Needs ORGANIZATIONS update",
+        "description": "One key per organizer is in use. Errors: 404 unknown organization, 409 website_key_exists, 409 organization_inactive.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteKeyCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change what the website key shares (events, registration_totals, check_in_totals); it applies to the next read. Needs ORGANIZATIONS update",
+        "description": "Errors: 404 when there is no key.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebsiteKeyUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel the website key: the website stops getting anything. Needs ORGANIZATIONS update",
+        "description": "Errors: 404 when there is no key.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/website/context": {
+      "get": {
+        "summary": "Whose key this is (organization id, name, slug) and what it shares",
+        "description": "Errors: 401 invalid_website_key (unknown or cancelled), 409 organization_inactive, 429 rate_limited (60 a minute per key; 30 refused keys a minute per IP).",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "websiteKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/website/events": {
+      "get": {
+        "summary": "The key's organizer's upcoming and live public events, with description, doors open and registration times",
+        "description": "The same events as the public catalog. Errors: 401 invalid_website_key, 403 not_shared, 409 organization_inactive, 429 rate_limited.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "websiteKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/website/event-totals": {
+      "get": {
+        "summary": "Per event: registration totals (capacity, confirmed, remaining) and the check-in count, each null when not shared. At most 25 events a page",
+        "description": "Published or closed events that haven't ended more than 30 days ago, latest first. Numbers only, nothing about a person or money. Errors: 401 invalid_website_key, 403 not_shared (neither total is shared), 409 organization_inactive, 429 rate_limited.",
+        "tags": [
+          "Website keys"
+        ],
+        "security": [
+          {
+            "websiteKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 25
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success envelope: { success: true, data, meta?, message? }"
@@ -7814,6 +8503,215 @@
         ],
         "additionalProperties": false
       },
+      "OrganizerApplicationSubmitRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "nullable": true,
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  ""
+                ]
+              },
+              {
+                "type": "string",
+                "maxLength": 254,
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              }
+            ]
+          },
+          "organization_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "organizer_type": {
+            "type": "string",
+            "enum": [
+              "INDIVIDUAL",
+              "EVENT_COMPANY",
+              "NGO",
+              "UNIVERSITY_CLUB",
+              "OTHER"
+            ]
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 4000
+          },
+          "social_links": {
+            "type": "object",
+            "properties": {
+              "website": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "facebook": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "instagram": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "telegram": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "tiktok": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            "additionalProperties": false
+          },
+          "trade_license_number": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 80
+          },
+          "tin": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 40
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "address": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 255
+          },
+          "contact_role": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 80
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "events_run": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "FROM_1_TO_5",
+              "FROM_6_TO_20",
+              "OVER_20"
+            ]
+          },
+          "typical_attendance": {
+            "type": "string",
+            "enum": [
+              "UNDER_100",
+              "FROM_100_TO_500",
+              "FROM_500_TO_2000",
+              "OVER_2000"
+            ]
+          },
+          "experience": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 4000
+          },
+          "categories": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "payout": {
+            "type": "object",
+            "properties": {
+              "bank_name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "account_name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 150
+              },
+              "account_number": {
+                "type": "string",
+                "pattern": "^[0-9]{6,30}$"
+              }
+            },
+            "required": [
+              "bank_name",
+              "account_name",
+              "account_number"
+            ],
+            "additionalProperties": false
+          },
+          "terms_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "accept_terms": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "organization_name",
+          "organizer_type",
+          "city",
+          "events_run",
+          "typical_attendance",
+          "categories",
+          "terms_version",
+          "accept_terms"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizerApplicationApproveRequest": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrganizerApplicationRejectRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false
+      },
       "OrganizationCreateRequest": {
         "type": "object",
         "properties": {
@@ -7928,6 +8826,36 @@
         "required": [
           "is_active"
         ],
+        "additionalProperties": false
+      },
+      "WebsiteKeyCreateRequest": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "boolean"
+          },
+          "registration_totals": {
+            "type": "boolean"
+          },
+          "check_in_totals": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WebsiteKeyUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "boolean"
+          },
+          "registration_totals": {
+            "type": "boolean"
+          },
+          "check_in_totals": {
+            "type": "boolean"
+          }
+        },
         "additionalProperties": false
       },
       "BranchCreateRequest": {
@@ -10270,6 +11198,11 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "A guest's Cheche access token (from /v1/auth/customer/*)"
+      },
+      "websiteKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An organizer's website key (evw_…), made under /v1/organizations/{organizationId}/website-key"
       }
     }
   }

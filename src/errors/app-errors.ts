@@ -539,6 +539,29 @@ export class LastOwnerAssignmentError extends AppError {
   }
 }
 
+// --- Organizer onboarding -------------------------------------------------------------------
+
+/** Someone who already has a staff role (anywhere, inactive ones too) can't apply to be an organizer. */
+export class AlreadyStaffError extends AppError {
+  constructor(message = "This account already works for an organization. Sign in to the staff side", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "already_staff", details, cause: options?.cause });
+  }
+}
+
+/** One application waits at a time. */
+export class ApplicationPendingError extends AppError {
+  constructor(message = "Your application is already waiting for review", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "application_pending", details, cause: options?.cause });
+  }
+}
+
+/** It was approved or rejected already; a decision is made once. */
+export class ApplicationReviewedError extends AppError {
+  constructor(message = "This application was already decided", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "application_reviewed", details, cause: options?.cause });
+  }
+}
+
 // --- Custom roles (Phase 2c) ---------------------------------------------------------------
 
 /** The built-in OWNER role can't be renamed, re-granted or switched off, so an organization can't lock itself out. */
@@ -559,5 +582,28 @@ export class RoleInUseError extends AppError {
 export class GrantExceedsOwnAccessError extends AppError {
   constructor(message = "You can't give a role access you don't have yourself", details?: unknown, options?: ErrorOptions) {
     super(message, { statusCode: 403, code: "grant_exceeds_own_access", details, cause: options?.cause });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Website keys
+// ---------------------------------------------------------------------------
+
+/** An unknown or cancelled website key: the two are deliberately indistinguishable. */
+export class InvalidWebsiteKeyError extends AppError {
+  constructor(message = "This website key isn't valid", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 401, code: "invalid_website_key", details, cause: options?.cause });
+  }
+}
+
+export class DataNotSharedError extends AppError {
+  constructor(message = "The organizer doesn't share this with the website", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 403, code: "not_shared", details, cause: options?.cause });
+  }
+}
+
+export class WebsiteKeyExistsError extends AppError {
+  constructor(message = "This organizer already has a website key. Cancel it before making a new one", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "website_key_exists", details, cause: options?.cause });
   }
 }

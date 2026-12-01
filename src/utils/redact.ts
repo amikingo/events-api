@@ -22,6 +22,9 @@ const SENSITIVE_KEYS = new Set([
   "x-receipt-key",
   "secretkey",
   "webhooksecret",
+  // The key an organizer's website reads with (shown once, when it is made).
+  "website_key",
+  "websitekey",
 ]);
 
 /** Deep-copies `value`, replacing sensitive keys with "[REDACTED]". Used for error details and logs. */
@@ -55,6 +58,8 @@ export const LOG_REDACT_PATHS = [
   "*.webhook_secret",
   "*.secretKey",
   "*.webhookSecret",
+  "*.website_key",
+  "*.websiteKey",
   'req.headers["x-order-token"]',
   'req.headers["x-receipt-key"]',
 ];

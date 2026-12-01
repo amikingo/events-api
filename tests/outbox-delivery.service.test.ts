@@ -16,6 +16,7 @@ function message(overrides: Partial<MessageOutboxRow> = {}): MessageOutboxRow {
     organization_id: IDS.orgA,
     registration_id: IDS.registration,
     order_id: null,
+    organizer_application_id: null,
     kind: "REGISTRATION_CONFIRMATION",
     channel: "SMS",
     recipient: "+251911234567",

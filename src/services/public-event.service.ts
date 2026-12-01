@@ -49,4 +49,4 @@ async function getPublicEvent(organizationSlug: string, eventSlug: string): Prom
   return toPublicEventDetail(event, ticketTypes, now, coverOf(event), quotes);
 }
 
-export const publicEventService = { listCatalog, getPublicEvent };
+export const publicEventService = { listCatalog, getPublicEvent, coverOf };

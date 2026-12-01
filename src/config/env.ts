@@ -118,6 +118,15 @@ const EnvSchema = z.object({
     .refine((value) => /^https?:\/\//i.test(value), "must be an http(s) address")
     .refine((value) => !/[?#{}]/.test(value), "must be a plain address, without ?, # or placeholders")
     .optional(),
+
+  // events-web's address, e.g. https://events.example, for the sign-in and apply-again links in the organizer
+  // decision SMS. Unset: the SMS carries no link.
+  WEB_APP_URL: z
+    .string()
+    .trim()
+    .refine((value) => /^https?:\/\//i.test(value), "must be an http(s) address")
+    .refine((value) => !/[?#{}]/.test(value), "must be a plain address, without ?, # or placeholders")
+    .optional(),
 }).superRefine((value, ctx) => {
   if (value.SMS_DELIVERY !== "afromessage") return;
   for (const key of ["PLATFORM_SMS_AFROMESSAGE_TOKEN", "PLATFORM_SMS_AFROMESSAGE_FROM_ID", "PLATFORM_SMS_SENDER"] as const) {

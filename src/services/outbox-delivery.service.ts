@@ -1,6 +1,7 @@
 import { smsClient } from "../clients/sms/index.js";
 import { maskPhone } from "../clients/sms/sms-sender.js";
 import { smsConfig } from "../config/sms.js";
+import { webConfig } from "../config/web.js";
 import type { MessageOutboxRow, OrderConfirmationPayload } from "../models/message-outbox.js";
 import { messageOutboxRepository } from "../repositories/message-outbox.repository.js";
 import { messageText } from "../utils/confirmation-message.js";
@@ -22,7 +23,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown delivery error";
 }
 
-/** The link is made as the message is sent, by the server that will serve the receipt. */
+/** Links are made as the message is sent, by the server that will serve the pages. */
 function receiptUrlFor(message: MessageOutboxRow): string | null {
   if (message.kind !== "ORDER_CONFIRMATION") return null;
   const { reference } = message.payload as OrderConfirmationPayload;
@@ -45,7 +46,7 @@ async function deliver(message: MessageOutboxRow, now: Date, summary: DeliverySu
   }
 
   try {
-    const { providerMessageId } = await smsClient.send({ to: message.recipient, text: messageText(message.kind, message.payload, receiptUrlFor(message)) });
+    const { providerMessageId } = await smsClient.send({ to: message.recipient, text: messageText(message.kind, message.payload, { receiptUrl: receiptUrlFor(message), webUrl: webConfig.baseUrl }) });
     await messageOutboxRepository.markSent(message.id, new Date(), providerMessageId);
     summary.sent += 1;
   } catch (error) {

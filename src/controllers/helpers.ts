@@ -1,6 +1,6 @@
 import type { Request } from "express";
 import { AuthenticationRequiredError } from "../errors/app-errors.js";
-import type { CustomerAuthContext, StaffAuthContext } from "../middleware/authentication.js";
+import type { CustomerAuthContext, StaffAuthContext, WebsiteAuthContext } from "../middleware/authentication.js";
 
 /** The trusted staff identity. Throws (401) if the route forgot requireStaffAuthentication. */
 export function getStaffAuth(req: Request): StaffAuthContext {
@@ -19,7 +19,13 @@ export function getOptionalCustomerAuth(req: Request): CustomerAuthContext | nul
   return req.auth?.kind === "customer" ? req.auth : null;
 }
 
+/** The website signed in with an organizer's key. Throws (401) if the route forgot requireWebsiteKeyAuthentication. */
+export function getWebsiteAuth(req: Request): WebsiteAuthContext {
+  if (req.auth?.kind !== "website") throw new AuthenticationRequiredError("A website key is required");
+  return req.auth;
+}
+
 /** Audit actor for created_by / updated_by. */
 export function getActorId(req: Request): string | null {
-  return req.auth?.userId ?? null;
+  return req.auth && req.auth.kind !== "website" ? req.auth.userId : null;
 }

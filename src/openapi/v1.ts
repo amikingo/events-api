@@ -14,6 +14,7 @@ import * as order from "../validators/order.js";
 import * as payment from "../validators/payment.js";
 import * as paymentCase from "../validators/payment-case.js";
 import * as organization from "../validators/organization.js";
+import * as organizerApplication from "../validators/organizer-application.js";
 import * as person from "../validators/person.js";
 import * as platform from "../validators/platform.js";
 import * as publicEvent from "../validators/public-event.js";
@@ -29,6 +30,8 @@ import * as ticketDesign from "../validators/ticket-design.js";
 import * as ticketType from "../validators/ticket-type.js";
 import * as venue from "../validators/venue.js";
 import * as venueLocation from "../validators/venue-location.js";
+import * as websiteIntegration from "../validators/website-integration.js";
+import * as websiteKey from "../validators/website-key.js";
 
 export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
 
@@ -45,11 +48,11 @@ export type ApiOperation = {
   summary: string;
   description?: string;
   tags: string[];
-  /** customer: a guest's Cheche access token (Phase 6); customer-optional: public, personalized when one is sent. */
-  auth: "staff" | "refresh-cookie" | "customer-refresh-cookie" | "customer" | "customer-optional" | "public";
+  /** customer: a guest's Cheche access token (Phase 6); customer-optional: public, personalized when one is sent; website-key: an organizer's website key. */
+  auth: "staff" | "refresh-cookie" | "customer-refresh-cookie" | "customer" | "customer-optional" | "website-key" | "public";
   successStatus: 200 | 201 | 204;
   /** A success reply that is a file rather than the JSON envelope (the guest list export). Errors stay JSON. */
-  successContent?: "text/csv";
+  successContent?: "text/csv" | "application/octet-stream";
 };
 
 /** The v1 operation list: one entry per route. A route without an entry fails tests/openapi.test.ts. */
@@ -78,12 +81,31 @@ export const v1Operations: readonly ApiOperation[] = [
   { method: "put", path: "/v1/auth/customer/profile", contract: customerAuth.updateCustomerProfileRequest, bodyComponent: "CustomerProfileUpdateRequest", summary: "Phase 10: change your own names (firstname, middlename, lastname) in your Cheche account; the reply is your profile. Refresh the session afterwards for a token with the new names", description: "Only changed names are sent. Errors: 400 validation_error, 409 central_auth_refused, 503 central_auth_unavailable.", tags: ["Guest accounts"], auth: "customer", successStatus: 200 },
   { method: "get", path: "/v1/customer/registrations", contract: customer.listMyTicketsRequest, summary: "My Tickets: the guest's own registrations across organizers, upcoming first (only those made while signed in)", tags: ["Guest accounts"], auth: "customer", successStatus: 200 },
 
+  // --- Organizer onboarding -------------------------------------------------------------------
+  { method: "get", path: "/v1/customer/organizer-application", contract: organizerApplication.getMyOrganizerApplicationRequest, summary: "Your newest organizer application (null when you never applied): status PENDING, APPROVED or REJECTED, and the reason when rejected", tags: ["Organizer applications"], auth: "customer", successStatus: 200 },
+  { method: "post", path: "/v1/customer/organizer-application", contract: organizerApplication.submitOrganizerApplicationRequest, bodyComponent: "OrganizerApplicationSubmitRequest", summary: "Apply to become an organizer. Your name and mobile come from your Cheche account. accept_terms must be true; payout is optional and all-or-nothing", description: "Errors: 400 validation_error; 409 already_staff (the account already has a staff role); 409 application_pending; 429 rate_limited; 503 central_auth_unavailable.", tags: ["Organizer applications"], auth: "customer", successStatus: 201 },
+  { method: "put", path: "/v1/customer/organizer-application/document", contract: organizerApplication.uploadOrganizerDocumentRequest, fileUpload: { field: "file", description: "PDF, JPEG or PNG, up to 5 MB, checked by its contents. One file and no other fields." }, summary: "Upload the business licence before applying; send its id as document_id. Uploading again replaces it. Stored privately", description: "Errors: 400 missing file, extra file or extra field; 409 already_staff or application_pending; 413 over 5 MB; 415 not a PDF, JPEG or PNG; 429 rate_limited.", tags: ["Organizer applications"], auth: "customer", successStatus: 200 },
+  { method: "get", path: "/v1/platform/organizer-applications/{applicationId}/document", contract: organizerApplication.getOrganizerApplicationDocumentRequest, successContent: "application/octet-stream", summary: "Download an application's business licence (platform scope, ORGANIZATIONS view), as an attachment with its own content type", description: "Errors: 404 not_found (no document).", tags: ["Organizer applications"], auth: "staff", successStatus: 200 },
+  { method: "get", path: "/v1/platform/organizer-applications", contract: organizerApplication.listOrganizerApplicationsRequest, summary: "Organizer applications, newest first (platform scope, ORGANIZATIONS view). Optional status filter. Bank details are not in the list", tags: ["Organizer applications"], auth: "staff", successStatus: 200 },
+  { method: "get", path: "/v1/platform/organizer-applications/{applicationId}", contract: organizerApplication.getOrganizerApplicationRequest, summary: "One application in full, bank details included (platform scope, ORGANIZATIONS view)", tags: ["Organizer applications"], auth: "staff", successStatus: 200 },
+  { method: "post", path: "/v1/platform/organizer-applications/{applicationId}/approve", contract: organizerApplication.approveOrganizerApplicationRequest, bodyComponent: "OrganizerApplicationApproveRequest", summary: "Approve (platform scope, ORGANIZATIONS create): creates the organization and makes the applicant its Owner. Optional slug", description: "Errors: 404 not_found; 409 application_reviewed; 409 conflict (field slug, or field user_id when the applicant became staff meanwhile); 400 validation_error (a name that can't make a web address needs a slug). A refusal creates nothing.", tags: ["Organizer applications"], auth: "staff", successStatus: 200 },
+  { method: "post", path: "/v1/platform/organizer-applications/{applicationId}/reject", contract: organizerApplication.rejectOrganizerApplicationRequest, bodyComponent: "OrganizerApplicationRejectRequest", summary: "Reject with a reason the applicant will read (platform scope, ORGANIZATIONS create). They may apply again", description: "Errors: 404 not_found; 409 application_reviewed.", tags: ["Organizer applications"], auth: "staff", successStatus: 200 },
+
   // --- Organizations --------------------------------------------------------------------------
   { method: "post", path: "/v1/organizations", contract: organization.createOrganizationRequest, bodyComponent: "OrganizationCreateRequest", summary: "Create a tenant (platform scope) with its OWNER and VIEWER roles. A hidden MAIN branch is always created; has_branches (default false) decides whether its staff see branches. Optional owner_mobile adds the first Owner in the same step", description: "Errors: 404 central_account_not_found (no Cheche account uses owner_mobile); 409 conflict (field slug, or field user_id when that person is already staff anywhere); 503 when auth-cheche can't be reached. A refusal creates nothing.", tags: ["Organizations"], auth: "staff", successStatus: 201 },
   { method: "get", path: "/v1/organizations", contract: organization.listOrganizationsRequest, summary: "List tenants (platform scope)", tags: ["Organizations"], auth: "staff", successStatus: 200 },
   { method: "patch", path: "/v1/organizations/{organizationId}", contract: organization.updateOrganizationSettingsRequest, bodyComponent: "OrganizationSettingsUpdateRequest", summary: "Edit the organization's name, description and defaults (country, timezone, default_currency). The slug never changes. Existing events keep their own timezone", tags: ["Organizations"], auth: "staff", successStatus: 200 },
   { method: "patch", path: "/v1/organizations/{organizationId}/status", contract: organization.changeOrganizationStatusRequest, bodyComponent: "StatusChangeRequest", summary: "Switch a tenant off or back on (platform Super Admin only). Switched off, its staff can't act (organization_inactive) and its events leave the catalog; nothing is deleted", tags: ["Organizations"], auth: "staff", successStatus: 200 },
   { method: "get", path: "/v1/organizations/{organizationId}", contract: organization.getOrganizationRequest, summary: "Read one tenant", tags: ["Organizations"], auth: "staff", successStatus: 200 },
+
+  // --- Website keys: an organizer's own website reads its events and totals ------------------------------
+  { method: "get", path: "/v1/organizations/{organizationId}/website-key", contract: websiteKey.getWebsiteKeyRequest, summary: "The organizer's website key in use (last 4 characters, what it shares, when a website last read with it), or null. Needs ORGANIZATIONS update", description: "The key itself is never returned. Errors: 404 unknown organization.", tags: ["Website keys"], auth: "staff", successStatus: 200 },
+  { method: "post", path: "/v1/organizations/{organizationId}/website-key", contract: websiteKey.createWebsiteKeyRequest, bodyComponent: "WebsiteKeyCreateRequest", summary: "Make the organizer's website key. The reply's website_key is shown this once only. Left out, public events are shared and the totals are not. Needs ORGANIZATIONS update", description: "One key per organizer is in use. Errors: 404 unknown organization, 409 website_key_exists, 409 organization_inactive.", tags: ["Website keys"], auth: "staff", successStatus: 201 },
+  { method: "patch", path: "/v1/organizations/{organizationId}/website-key", contract: websiteKey.updateWebsiteKeyRequest, bodyComponent: "WebsiteKeyUpdateRequest", summary: "Change what the website key shares (events, registration_totals, check_in_totals); it applies to the next read. Needs ORGANIZATIONS update", description: "Errors: 404 when there is no key.", tags: ["Website keys"], auth: "staff", successStatus: 200 },
+  { method: "delete", path: "/v1/organizations/{organizationId}/website-key", contract: websiteKey.revokeWebsiteKeyRequest, summary: "Cancel the website key: the website stops getting anything. Needs ORGANIZATIONS update", description: "Errors: 404 when there is no key.", tags: ["Website keys"], auth: "staff", successStatus: 204 },
+  { method: "get", path: "/v1/integrations/website/context", contract: websiteIntegration.getWebsiteContextRequest, summary: "Whose key this is (organization id, name, slug) and what it shares", description: "Errors: 401 invalid_website_key (unknown or cancelled), 409 organization_inactive, 429 rate_limited (60 a minute per key; 30 refused keys a minute per IP).", tags: ["Website keys"], auth: "website-key", successStatus: 200 },
+  { method: "get", path: "/v1/integrations/website/events", contract: websiteIntegration.listWebsiteEventsRequest, summary: "The key's organizer's upcoming and live public events, with description, doors open and registration times", description: "The same events as the public catalog. Errors: 401 invalid_website_key, 403 not_shared, 409 organization_inactive, 429 rate_limited.", tags: ["Website keys"], auth: "website-key", successStatus: 200 },
+  { method: "get", path: "/v1/integrations/website/event-totals", contract: websiteIntegration.listWebsiteEventTotalsRequest, summary: "Per event: registration totals (capacity, confirmed, remaining) and the check-in count, each null when not shared. At most 25 events a page", description: "Published or closed events that haven't ended more than 30 days ago, latest first. Numbers only, nothing about a person or money. Errors: 401 invalid_website_key, 403 not_shared (neither total is shared), 409 organization_inactive, 429 rate_limited.", tags: ["Website keys"], auth: "website-key", successStatus: 200 },
 
   // --- Branches -------------------------------------------------------------------------------
   { method: "post", path: "/v1/organizations/{organizationId}/branches", contract: branch.createBranchRequest, bodyComponent: "BranchCreateRequest", summary: "Create a branch", tags: ["Branches"], auth: "staff", successStatus: 201 },
@@ -270,6 +292,7 @@ function securityFor(auth: ApiOperation["auth"]): Array<Record<string, string[]>
   if (auth === "customer-refresh-cookie") return [{ customerRefreshCookie: [] }];
   if (auth === "customer") return [{ customerBearer: [] }];
   if (auth === "customer-optional") return [{}, { customerBearer: [] }];
+  if (auth === "website-key") return [{ websiteKey: [] }];
   return [];
 }
 
@@ -364,6 +387,7 @@ export function buildV1Document(): OpenApiDocument {
         refreshCookie: { type: "apiKey", in: "cookie", name: STAFF_REFRESH_COOKIE },
         customerRefreshCookie: { type: "apiKey", in: "cookie", name: CUSTOMER_REFRESH_COOKIE },
         customerBearer: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "A guest's Cheche access token (from /v1/auth/customer/*)" },
+        websiteKey: { type: "http", scheme: "bearer", description: "An organizer's website key (evw_…), made under /v1/organizations/{organizationId}/website-key" },
       },
     },
   };

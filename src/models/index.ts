@@ -7,6 +7,9 @@ import { initAssociations } from "./init-associations.js";
 import { MessageOutbox } from "./message-outbox.js";
 import { Organization } from "./organization.js";
 import { OrganizationChechePayCredential } from "./organization-cheche-pay-credential.js";
+import { OrganizationWebsiteKey } from "./organization-website-key.js";
+import { OrganizerApplication } from "./organizer-application.js";
+import { OrganizerDocument } from "./organizer-document.js";
 import { Person } from "./person.js";
 import { Registration } from "./registration.js";
 import { Role } from "./role.js";
@@ -65,6 +68,9 @@ export {
   OrderPayment,
   Organization,
   OrganizationChechePayCredential,
+  OrganizationWebsiteKey,
+  OrganizerApplication,
+  OrganizerDocument,
   PaymentCase,
   Person,
   Registration,

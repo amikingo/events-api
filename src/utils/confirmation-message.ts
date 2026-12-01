@@ -4,9 +4,12 @@ import type {
   MessageKind,
   MessagePayload,
   OrderConfirmationPayload,
+  OrganizerApprovedPayload,
+  OrganizerRejectedPayload,
   RegistrationConfirmationPayload,
 } from "../models/message-outbox.js";
 import { dualDateText, dualTimeText, ethiopianClockText, ethiopianDateText, gregorianText, localParts } from "./ethiopian-calendar.js";
+import { organizerApprovedText, organizerRejectedText } from "./organizer-message.js";
 
 /** Keeps a long event name from pushing the message past 2 SMS segments. Plain "..." (an ellipsis character would switch the SMS to a costlier encoding). */
 const MAX_EVENT_NAME = 60;
@@ -103,8 +106,11 @@ export function eventRescheduledText(payload: EventRescheduledPayload): string {
   return `${payload.organization_name}: ${shortened(payload.event_name)} has moved to ${when}.${doors} Your tickets stay valid. Can't attend? Ask the organizer to return unused tickets.`;
 }
 
-/** The text of a queued message, by its kind. `receiptUrl` is only used by an order confirmation. */
-export function messageText(kind: MessageKind, payload: MessagePayload, receiptUrl: string | null = null): string {
+/** The addresses a message may carry, made when it is sent. */
+export type MessageLinks = { receiptUrl?: string | null; webUrl?: string | null };
+
+/** The text of a queued message, by its kind. */
+export function messageText(kind: MessageKind, payload: MessagePayload, { receiptUrl = null, webUrl = null }: MessageLinks = {}): string {
   switch (kind) {
     case "ORDER_CONFIRMATION":
       return orderConfirmationText(payload as OrderConfirmationPayload, receiptUrl);
@@ -112,6 +118,10 @@ export function messageText(kind: MessageKind, payload: MessagePayload, receiptU
       return eventCancelledText(payload as EventCancelledPayload);
     case "EVENT_RESCHEDULED":
       return eventRescheduledText(payload as EventRescheduledPayload);
+    case "ORGANIZER_APPROVED":
+      return organizerApprovedText(payload as OrganizerApprovedPayload, webUrl);
+    case "ORGANIZER_REJECTED":
+      return organizerRejectedText(payload as OrganizerRejectedPayload, webUrl);
     default:
       return confirmationText(payload as RegistrationConfirmationPayload);
   }
