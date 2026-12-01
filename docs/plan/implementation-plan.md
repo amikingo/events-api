@@ -770,3 +770,28 @@ backend and the website. The temporary server's deploy applies the migration its
 
 Details in `docs/events.md` (Phase 11).
 
+### Ticket QR links, the one-ticket page and a clearer stub (1 December 2026)
+
+**Built; waiting on `npm run openapi`, `npm run check`, then `TEST_DATABASE=1 npm test` (row 122). No migration.**
+events-web needs `NEXT_PUBLIC_TICKET_LINK_BASE` set (for example `https://eventra-dev.duckdns.org`).
+
+**What it covers:**
+- **QR links:** every ticket's QR holds a short link, `{site}/t/{code}`. This replaces the Phase 8 "code only" choice.
+  - **Where:** buyers' tickets, the receipt, the staff order page, every print format and the mobile printer.
+  - **The fallback:** the 8-character code is still printed under it.
+  - **Without the setting:** QRs stay code-only.
+- **Scanners:** the gate and the return scanner take the code out of our links (the configured domain, or their own
+  site). Older code-only QRs and typed codes still work, and any other QR is refused at the door before anything is
+  sent.
+- **The one-ticket page:** `/t/{code}` on the website, backed by `GET /v1/public/tickets/{code}` (no login, rate
+  limited, not cached).
+  - **It shows** that pass and its event: event, ticket type, date, door time, venue with a map, and the ticket with
+    its QR.
+  - **It never shows** the buyer, price, order, payment, receipt, other tickets or door use.
+  - **404:** held, returned, cancelled and unknown codes, and events never published.
+- **The compact stub:** the event name and ticket type stand out, with the date and door time underneath. The QR has
+  its own white space, with the bold 8-character code under it and "Scan for ticket details.". Solid ink throughout,
+  for thermal printers.
+
+Details in `docs/registrations.md` ("Ticket QR links and the one-ticket page").
+

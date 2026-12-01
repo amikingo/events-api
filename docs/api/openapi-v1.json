@@ -7393,6 +7393,41 @@
         }
       }
     },
+    "/v1/public/tickets/{code}": {
+      "get": {
+        "summary": "The one-ticket page a ticket's QR link opens ({site}/t/{code}): that pass's code and ticket type, and its event (name, dates, door time, time zone, status, venue, organizer). No login",
+        "description": "Only an issued ticket (CONFIRMED) of an event published at least once; held, released, returned, cancelled or unknown codes are 404 alike. Never includes the holder or buyer, the price, the order, payment, receipt, other tickets, or whether the ticket was used at the door. The code is 8 letters and digits (case and spaces are tidied; anything else is 400). Rate limited per IP; Cache-Control: no-store.",
+        "tags": [
+          "Public"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/payments/cheche/webhook/{organizationId}": {
       "post": {
         "summary": "Phase 7 step 3b: Cheche Pay v2's webhook for one organizer (as bookings). The body only names data.tx_ref; its state always comes from merchant-verify with the organizer's key: SUCCEEDED for the stored amount issues the tickets once",

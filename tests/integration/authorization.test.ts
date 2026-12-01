@@ -3844,3 +3844,32 @@ test("row 121: a +40% window follows the regular price: 500 gives 700, an order 
     mock.restoreAll();
   }
 });
+
+// --- A ticket's QR link opens its own page (1 December 2026) ---------------------------------------------------------
+
+test("row 122: one of Hana's three tickets opens only its own pass (event, type, dates, venue), with nothing about Hana, her order or payment; a returned code is 404 (a never-published event's code is covered by the unit tests: a draft takes no orders)", { skip }, async () => {
+  resetPublicLimit();
+  const event = await publishedCheckoutEvent({ name: "Pass Night", registration_mode: "QUICK" });
+  const bought = await postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 3 }], "0913122001"), randomUUID());
+  assert.equal(bought.status, 201, JSON.stringify(bought.body));
+  const [first, second, third] = (bought.body.data.tickets as Array<{ code: string }>).map((t) => t.code);
+  assert.ok(first && second && third);
+
+  const page = await withServer(app, (baseUrl) => call(baseUrl, "GET", `/v1/public/tickets/${second.toLowerCase()}`));
+  assert.equal(page.status, 200, JSON.stringify(page.body));
+  assert.deepEqual([page.body.data.code, page.body.data.ticket_type.name, page.body.data.event.name, page.body.data.event.organization.slug], [
+    second,
+    "General Admission",
+    "Pass Night",
+    "selam-events",
+  ]);
+  const text = JSON.stringify(page.body.data);
+  for (const hidden of [first, third, bought.body.data.reference, "0913122001", "913122001", "price", "payment", "order"]) {
+    assert.ok(!text.includes(hidden), `${hidden} must not be on the pass`);
+  }
+
+  const [registration] = await Registration.findAll({ where: { code: third }, raw: true });
+  assert.ok(registration);
+  assert.equal((await as("SELAM_OWNER", "POST", `${event.path}/registrations/${registration.id}/return`)).status, 200);
+  assert.equal((await withServer(app, (baseUrl) => call(baseUrl, "GET", `/v1/public/tickets/${third}`))).status, 404, "a returned code shows nothing");
+});
