@@ -2,16 +2,19 @@ import { Router } from "express";
 import { orderController } from "../../controllers/order.controller.js";
 import { publicEventController } from "../../controllers/public-event.controller.js";
 import { publicRegistrationController } from "../../controllers/public-registration.controller.js";
+import { publicTicketController } from "../../controllers/public-ticket.controller.js";
 import { receiptController } from "../../controllers/receipt.controller.js";
 import { ticketDesignController } from "../../controllers/ticket-design.controller.js";
 import { venueLocationController } from "../../controllers/venue-location.controller.js";
 import { optionalCustomerAuthentication } from "../../middleware/authentication.js";
+import { noStore } from "../../middleware/auth-refresh-security.js";
 import { publicReadLimiter, publicRegistrationLimiter } from "../../middleware/rate-limit.js";
 import { validate } from "../../middleware/validate.js";
 import { getPublicEventRequest, listPublicEventsRequest } from "../../validators/public-event.js";
 import { createPublicOrderRequest } from "../../validators/order.js";
 import { checkPublicPaymentRequest, getPublicOrderRequest, startPublicPaymentRequest } from "../../validators/payment.js";
 import { createPublicRegistrationRequest } from "../../validators/public-registration.js";
+import { getPublicTicketRequest } from "../../validators/public-ticket.js";
 import { getPublicReceiptRequest } from "../../validators/receipt.js";
 import { getPublicTicketDesignRequest } from "../../validators/ticket-design.js";
 import { getPublicVenueLocationRequest } from "../../validators/venue-location.js";
@@ -74,3 +77,5 @@ publicEventsRouter.post("/orders/:reference/check", publicRegistrationLimiter, v
 
 // The receipt link in the order SMS, with its key in the X-Receipt-Key header: read only, no ticket codes.
 publicEventsRouter.get("/receipts/:reference", publicReadLimiter, validate(getPublicReceiptRequest), receiptController.getPublicReceipt);
+// A ticket's QR link ({site}/t/{code}) opens this: that one pass and its event, never the buyer, order or payment.
+publicEventsRouter.get("/tickets/:code", publicReadLimiter, noStore, validate(getPublicTicketRequest), publicTicketController.getPublicTicket);

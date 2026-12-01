@@ -18,11 +18,27 @@ const audienceSchema = z.enum(["PUBLIC", "STAFF_ONLY"] as const satisfies readon
  * Instants need an offset or Z. Up to 20 windows. Ranges and overlaps are checked by the service (issue codes
  * invalid_range and overlapping_window): two open-ended windows overlap, adjacent ones are fine.
  */
-const priceWindowSchema = z.strictObject({
-  starts_at: dateTimeSchema,
-  ends_at: dateTimeSchema.nullable().optional(),
-  price: priceSchema,
-});
+const priceWindowSchema = z
+  .strictObject({
+    starts_at: dateTimeSchema,
+    ends_at: dateTimeSchema.nullable().optional(),
+    /** An exact price ("700"; "0" is free)… */
+    price: priceSchema.optional(),
+    /**
+     * …or a percentage of the regular price, −100 (free) to +500, one decimal at most (e.g. 40 or -12.5). Worked out at
+     * each new order and rounded to whole birr, so it follows later changes of the regular price.
+     */
+    percent: z
+      .number()
+      .min(-100)
+      .max(500)
+      .refine((value) => Math.abs(value * 10 - Math.round(value * 10)) < 1e-9, "Use at most one decimal, e.g. 12.5")
+      .optional(),
+  })
+  .refine((window) => (window.price === undefined) !== (window.percent === undefined), {
+    message: "Give the window either a price or a percent of the regular price, not both",
+    path: ["price"],
+  });
 const priceWindowsSchema = z.array(priceWindowSchema).max(20);
 
 export const ticketTypeCreateSchema = z.strictObject({

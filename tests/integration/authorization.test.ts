@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, mock, test } from "node:test";
 import jwt from "jsonwebtoken";
-import { Op } from "sequelize";
+import { Op, QueryTypes } from "sequelize";
 import { createApp } from "../../src/app.js";
 import { centralAuthClient } from "../../src/clients/central-auth.client.js";
 import { chechePayClient } from "../../src/clients/cheche-pay.client.js";
@@ -3805,3 +3805,71 @@ test("row 120: a buyer's receipt shows only their order after a batch is issued;
   assert.equal((await asToken(await tokenFor(ABAY_OWNER_ID), "GET", printPath.replace(fixture.selamId, abay.id))).status, 404, "another organization can't find it");
 });
 
+
+// --- Percentage price windows (1 December 2026) --------------------------------------------------------------------
+
+test("row 121: a +40% window follows the regular price: 500 gives 700, an order keeps 700 after the regular price becomes 600, a new order pays 840; −100% is free; a price and a percent together are refused", { skip }, async () => {
+  resetPublicLimit();
+  stubChechePay();
+  try {
+    const event = await publishedCheckoutEvent({ name: "Percent Night", registration_mode: "QUICK" });
+    const ga = `${event.path}/ticket-types/${event.types.GA}`;
+    assert.equal((await as("SELAM_OWNER", "PATCH", ga, { price: "500" })).status, 200);
+    const window = { starts_at: new Date(Date.now() - 6_000).toISOString(), ends_at: new Date(Date.now() + 7_200_000).toISOString() };
+
+    const set = await as("SELAM_OWNER", "PATCH", ga, { price_windows: [{ ...window, percent: 40 }] });
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    assert.deepEqual([set.body.data.price_windows[0].percent, set.body.data.price_windows[0].price, set.body.data.effective_price], [40, "700.00", "700.00"]);
+    const stored = await sequelize.query<{ price: string | null; percent: string | null }>(`SELECT price, percent FROM ticket_type_price_window WHERE ticket_type_id = :id`, {
+      replacements: { id: event.types.GA },
+      type: QueryTypes.SELECT,
+    });
+    assert.deepEqual(stored, [{ price: null, percent: "40.0" }], "stored as a percentage, not a price");
+
+    const first = await postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 1 }], "0913121001"), randomUUID());
+    assert.deepEqual([first.status, first.body.data.total_amount], [201, "700.00"]);
+
+    assert.equal((await as("SELAM_OWNER", "PATCH", ga, { price: "600" })).status, 200, "the regular price goes up");
+    const page = await withServer(app, (baseUrl) => call(baseUrl, "GET", event.publicPath));
+    assert.equal(page.body.data.ticket_types.find((t: { code: string }) => t.code === "GA").price, "840.00", "the public page follows");
+    const second = await postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 1 }], "0913121002"), randomUUID());
+    assert.equal(second.body.data.total_amount, "840.00");
+    assert.equal(await orderTotal(first.body.data.reference), "700.00", "the earlier order keeps its price");
+
+    const free = await as("SELAM_OWNER", "PATCH", ga, { price_windows: [{ ...window, percent: -100 }] });
+    assert.deepEqual([free.body.data.effective_price, free.body.data.effective_is_free], ["0.00", true]);
+    const both = await as("SELAM_OWNER", "PATCH", ga, { price_windows: [{ ...window, price: "700", percent: 40 }] });
+    assert.equal(both.status, 400);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+// --- A ticket's QR link opens its own page (1 December 2026) ---------------------------------------------------------
+
+test("row 122: one of Hana's three tickets opens only its own pass (event, type, dates, venue), with nothing about Hana, her order or payment; a returned code is 404 (a never-published event's code is covered by the unit tests: a draft takes no orders)", { skip }, async () => {
+  resetPublicLimit();
+  const event = await publishedCheckoutEvent({ name: "Pass Night", registration_mode: "QUICK" });
+  const bought = await postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 3 }], "0913122001"), randomUUID());
+  assert.equal(bought.status, 201, JSON.stringify(bought.body));
+  const [first, second, third] = (bought.body.data.tickets as Array<{ code: string }>).map((t) => t.code);
+  assert.ok(first && second && third);
+
+  const page = await withServer(app, (baseUrl) => call(baseUrl, "GET", `/v1/public/tickets/${second.toLowerCase()}`));
+  assert.equal(page.status, 200, JSON.stringify(page.body));
+  assert.deepEqual([page.body.data.code, page.body.data.ticket_type.name, page.body.data.event.name, page.body.data.event.organization.slug], [
+    second,
+    "General Admission",
+    "Pass Night",
+    "selam-events",
+  ]);
+  const text = JSON.stringify(page.body.data);
+  for (const hidden of [first, third, bought.body.data.reference, "0913122001", "913122001", "price", "payment", "order"]) {
+    assert.ok(!text.includes(hidden), `${hidden} must not be on the pass`);
+  }
+
+  const [registration] = await Registration.findAll({ where: { code: third }, raw: true });
+  assert.ok(registration);
+  assert.equal((await as("SELAM_OWNER", "POST", `${event.path}/registrations/${registration.id}/return`)).status, 200);
+  assert.equal((await withServer(app, (baseUrl) => call(baseUrl, "GET", `/v1/public/tickets/${third}`))).status, 404, "a returned code shows nothing");
+});

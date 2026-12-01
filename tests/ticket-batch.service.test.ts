@@ -287,6 +287,7 @@ test("the face value: the price in effect now by default (a scheduled window cou
     starts_at: new Date(now - 60_000),
     ends_at: new Date(now + 60_000),
     price: "300.00",
+    percent: null,
     created_at: new Date(),
     created_by: null,
   };

@@ -915,6 +915,7 @@ function windowRow(price: string, fromMinutes = -1, toMinutes: number | null = 6
     starts_at: new Date(Date.now() + fromMinutes * 60_000),
     ends_at: toMinutes === null ? null : new Date(Date.now() + toMinutes * 60_000),
     price,
+    percent: null,
     created_at: new Date(),
     created_by: IDS.user,
   };

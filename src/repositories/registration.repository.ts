@@ -105,6 +105,15 @@ async function findByEventAndId(
   return toPlain<RegistrationRow>(row);
 }
 
+/**
+ * The ticket behind a code anywhere on the platform (codes are unique: uq_registration_code), for the public one-ticket
+ * page that a ticket's QR link opens. Callers decide what may be shown.
+ */
+async function findByCode(code: string, options: RepoOptions = {}): Promise<RegistrationRow | null> {
+  const row = await Registration.findOne({ where: { code }, attributes: [...attributes], ...txOptions(options) });
+  return toPlain<RegistrationRow>(row);
+}
+
 /** The ticket behind a code at one event (Phase 8: the door). A code from another event or tenant is simply not found. */
 async function findByEventAndCode(organizationId: string, eventId: string, code: string, options: RepoOptions = {}): Promise<RegistrationRow | null> {
   const row = await Registration.findOne({
@@ -494,6 +503,7 @@ export const registrationRepository = {
   cancelByIds,
   listOrderIdsWithConfirmed,
   findByEventAndCode,
+  findByCode,
   listByEvent,
   listAllByEvent,
   listByPerson,

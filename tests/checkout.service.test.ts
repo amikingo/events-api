@@ -361,7 +361,7 @@ test("a retry key: the same request returns the original order; another request 
 
 /** A price window around now (or wherever the minutes say), for GA unless told otherwise. */
 function windowRow(overrides: Partial<TicketTypePriceWindowRow> & { fromMinutes?: number; toMinutes?: number | null } = {}): TicketTypePriceWindowRow {
-  const { fromMinutes = -1, toMinutes = 120, ...rest } = overrides;
+  const { fromMinutes = -1, toMinutes = 120, percent = null, ...rest } = overrides;
   return {
     id: "window-1",
     organization_id: IDS.orgA,
@@ -370,6 +370,7 @@ function windowRow(overrides: Partial<TicketTypePriceWindowRow> & { fromMinutes?
     starts_at: new Date(Date.now() + fromMinutes * 60_000),
     ends_at: toMinutes === null ? null : new Date(Date.now() + toMinutes * 60_000),
     price: "700.00",
+    percent,
     created_at: new Date(),
     created_by: IDS.user,
     ...rest,

@@ -802,3 +802,29 @@ Paper tickets for physical events, issued in batches without a buyer or an order
 - **At the door:** admitted like any ticket. The check-in reply has `order: null` and `batch { number }`.
 - **Paper-only events** (`event.online_sales` false): the public form and public checkout answer 409
   `online_sales_closed`. Staff entry, staff orders and printed batches still work.
+
+## Ticket QR links and the one-ticket page (1 December 2026)
+
+**Every ticket's QR holds a short link:** `https://{site}/t/{code}`, for example
+`https://eventra-dev.duckdns.org/t/339GJQTC`.
+- **Where it comes from:** the website builds it from its `NEXT_PUBLIC_TICKET_LINK_BASE` setting, never the browser's
+  address, so paper printed from a laptop carries the real domain. Until the setting exists, QRs hold the code alone,
+  as before.
+- **Under the QR:** tickets still print the 8-character code, as the fallback to type at the door.
+- **A deliberate change:** this replaces the Phase 8 "QR holds the code only" decision.
+
+**The gate and the return scanner** take the code out of a recognised link (the configured domain, or the site they
+run on, with the path `/t/{code}`) and carry on as before. The API still only ever receives the code. Older code-only
+QRs and typed codes still work. Any other QR is refused at the door before anything is sent.
+
+**The page a phone opens:** `GET /v1/public/tickets/{code}`, with no login, rate limited per IP, not cached.
+- **What it shows:** that one pass's code and ticket type, and its event: name, start and end, door time, time zone,
+  status (a cancelled event shows Cancelled), venue and organizer. The website adds the venue pin from
+  `…/venue-location`.
+- **What it never shows:** the holder or buyer, the price, the order, payment, receipt, the order's other tickets, or
+  whether the ticket was used at the door. If Hana gives a friend one of her three tickets, the friend sees only that
+  pass.
+- **When it's 404:** only an issued (`CONFIRMED`) ticket of an event published at least once is shown. Held, released,
+  returned, cancelled and unknown codes are all 404 alike.
+
+**Proof:** `tests/public-ticket.service.test.ts` and integration row 122.

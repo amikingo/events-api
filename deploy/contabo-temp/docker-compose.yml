@@ -104,6 +104,8 @@ services:
       dockerfile: Dockerfile # events-web's own Dockerfile
       args:
         NEXT_PUBLIC_API_URL: https://eventra-dev.duckdns.org/api
+        # Where ticket links point (events-web lib/ticket-link.ts): the public site address.
+        NEXT_PUBLIC_TICKET_LINK_BASE: *public_url
     environment:
       # Server-rendered pages call the API directly inside Docker instead of going out to the public address
       # and back in (faster, and it doesn't depend on Caddy, DNS or the server's firewall).

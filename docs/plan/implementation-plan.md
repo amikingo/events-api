@@ -672,9 +672,10 @@ Details in `docs/events.md` and `docs/registrations.md` (Phase 11). UI brief: `d
 
 ### Printed ticket batches (29 November 2026)
 
-**Backend built; waiting on `npm run openapi`, `npm run check`, then `npm run db:migrate` (4 migrations) and
-`TEST_DATABASE=1 npm test` (rows 116–120).** Migrations `20261213000000`–`000003`: `ticket_batch`,
-`registration.batch_id`, `ticket_batch_return`, `event.online_sales`. The web print sheet comes next.
+**Backend: done (30 November 2026).** `npm run check` passed; the project owner applied migrations
+`20261213000000`–`000003` (`ticket_batch`, `registration.batch_id`, `ticket_batch_return`, `event.online_sales`), ran
+`TEST_DATABASE=1 npm test` (rows 116–120) and pushed. The temporary server's deploy runs these migrations itself.
+**Website: done (30 November – 1 December 2026)**, built in events-web and pushed (see "The website" below).
 
 **What it covers:**
 - **Batches:** staff set aside places of one ticket type as paper tickets at a fixed face value. Endpoints, under
@@ -691,8 +692,133 @@ Details in `docs/events.md` and `docs/registrations.md` (Phase 11). UI brief: `d
 - **Blank tickets** need every attendee detail to be optional. Otherwise guests are registered first and their order
   tickets are printed.
 
+**The website (events-web):**
+- **Printed tickets tab** beside Guests and Orders: each batch with exactly Issued, Returned and Scanned, and its
+  creation date (printing itself isn't recorded: the browser doesn't report it).
+  - *Print a batch*: ticket type, quantity and face value; no shop, seller or place of sale.
+  - The batch page: Print tickets and Return unused tickets.
+  - A *Print tickets* shortcut in the event's actions menu.
+  - When printing isn't possible (the event has ended, or is closed or cancelled), the button is greyed out with the
+    reason.
+- **Print screen**, shared by batches, reprints and a single registered ticket (from its order):
+  - **Presets:** artwork on A4, pocket 90 × 50 mm, receipt roll 80 and 58 mm, wristband, badge / lanyard, one
+    ticket-sized page each, and Custom.
+  - **Design picker:** the event's design (or Poster when none is saved), any of the 20 ready-made designs, the compact
+    stub, the wristband or the badge. It applies to this print only.
+  - **Settings:** finished size in mm (artwork keeps its proportions); paper (A4, A5, A3, Letter, custom or
+    ticket-sized); orientation; one or as many as fit; margin and cut lines.
+    - Turn each ticket 90° (for printers that feed lengthwise).
+    - Match a die-cut sheet template (first ticket's offsets and the gaps).
+    - Black and white for thermal printers.
+    - The wristband's printable area.
+  - **Rules for every format:** each ticket's own code and QR; the stored face value; the event's name and price rules,
+    plus a *Show the price* switch for this print.
+  - **Preview:** to scale, with tickets per page, pages and the printed QR size. Printing stops when a ticket doesn't
+    fit or the QR would be under 15 mm, with a warning under 20 mm.
+  - **Printing:** one print job for the whole selection (system dialog or Save as PDF), at actual size, never split
+    across pages. Reprints skip used, returned and cancelled tickets by default.
+- **Mobile printer** (1 December 2026), adapted from Bora's proven code (`bora-amusement-park/src/lib/thermal.ts`):
+  - **Routes:** Web Bluetooth from Chrome or Edge, a USB cable (Web Serial), or the RawBT app on Android.
+  - **What's sent:** the compact stub at the printer's width, or the chosen design dithered to black and white, one
+    ticket at a time, with *Continue from ticket N* after an interruption.
+  - **Printer options:** 58 or 80 mm paper, choose another printer, Safe mode, Forget printer, and a preview.
+  - **Tested by the project owner on an MPT-II from Chrome on macOS.** `chrome://bluetooth-internals` only shows that
+    printer's classic pairing record (`UNSUPPORTED_DEVICE`); its BLE side is reached through the chooser.
+- **Returns:** scan with the camera or type and paste codes, check the list (newest first), return them together,
+  and see each code's outcome.
+- **Elsewhere:** a *Sell online* switch on the event form; "sold in person" on the public page of a paper-only event;
+  printed tickets marked in the guest list and at the door.
+
+**Still to check physically:**
+- **Gate scans:** a real ticket scanned at the gate for each format (sheet, pocket, receipt roll, wristband fastened,
+  badge in its holder).
+- **Mobile printer:** a full batch, and the RawBT and USB routes.
+
 **Note:** this phase was started in another session. That session left the work uncommitted, without database rows
 and without a regenerated OpenAPI snapshot. This session finished those parts.
 
 Details in `docs/ticket-batches.md`.
+
+### Public event link and guest sign-up fix (30 November – 1 December 2026)
+
+- **Public link:** a published event's actions menu offers *Copy public link*, *Open public page* and *Share* (the
+  phone's share sheet, or copy on a computer). Its details show the full link (`{site}/events/{organizer}/{web
+  address}`), taken from the address the admin is opened from. Website only.
+- **Guest sign-up needs a middle name:** auth-cheche's live server refuses a sign-up without one ("Middlename cannot
+  be empty"), although its published API docs (`/api/v1/swagger/doc.json`) list only `mobile` and `password` as
+  required.
+  - **What changed:** `POST /v1/auth/customer/signup` now requires `middle_name` and sends it as `middlename`. The
+    sign-up form has a required *Middle name* field ("Your father's name"). `npm run check` passed.
+  - **Still open:**
+    - tell the auth-cheche team their docs are out of date;
+    - check whether adding staff with a new account (`create-verified`) and clearing a middle name in profile
+      editing hit the same rule.
+
+### Percentage price windows (1 December 2026)
+
+**Done (1 December 2026).** `npm run check` passed; the project owner applied migration
+`20261214000000-add-price-window-percent`, ran `TEST_DATABASE=1 npm test` (row 121), and committed and pushed the
+backend and the website. The temporary server's deploy applies the migration itself.
+
+**What it covers:**
+- **Percent windows:** a price window can be a **percent** of the regular price (−100 to +500, one decimal) instead of
+  an exact price.
+- **The sum:** worked out at each new order (regular price × (100 + percent)%), rounded to the nearest whole birr,
+  so it follows later regular-price changes. Orders keep their prices.
+- **Your decisions:** the window follows the regular price; whole-birr rounding; discounts and increases both allowed.
+- **The website:** the price windows editor offers *Exact price* or *% of regular* per window and shows the result.
+
+Details in `docs/events.md` (Phase 11).
+
+### Ticket QR links, the one-ticket page and a clearer stub (1 December 2026)
+
+**Built; waiting on `npm run openapi`, `npm run check`, then `TEST_DATABASE=1 npm test` (row 122). No migration.**
+events-web needs `NEXT_PUBLIC_TICKET_LINK_BASE` set (for example `https://eventra-dev.duckdns.org`).
+
+**What it covers:**
+- **QR links:** every ticket's QR holds a short link, `{site}/t/{code}`. This replaces the Phase 8 "code only" choice.
+  - **Where:** buyers' tickets, the receipt, the staff order page, every print format and the mobile printer.
+  - **The fallback:** the 8-character code is still printed under it.
+  - **Without the setting:** QRs stay code-only.
+- **Scanners:** the gate and the return scanner take the code out of our links (the configured domain, or their own
+  site). Older code-only QRs and typed codes still work, and any other QR is refused at the door before anything is
+  sent.
+- **The one-ticket page:** `/t/{code}` on the website, backed by `GET /v1/public/tickets/{code}` (no login, rate
+  limited, not cached).
+  - **It shows** that pass and its event: event, ticket type, date, door time, venue with a map, and the ticket with
+    its QR.
+  - **It never shows** the buyer, price, order, payment, receipt, other tickets or door use.
+  - **404:** held, returned, cancelled and unknown codes, and events never published.
+- **The compact stub:** the event name and ticket type stand out, with the date and door time underneath. The QR has
+  its own white space, with the bold 8-character code under it and "Scan for ticket details.". Solid ink throughout,
+  for thermal printers.
+
+Details in `docs/registrations.md` ("Ticket QR links and the one-ticket page").
+
+### Attendee countdown (1 December 2026)
+
+**Built in events-web only; no API change and no migration.** A countdown sits beside the schedule on the public event
+page and the one-ticket page (`/t/{code}`). The real date and time stay visible next to it.
+
+| Moment | Event page | Ticket page |
+|---|---|---|
+| Before doors open (doors earlier than the start) | Event starts in … | Doors open in … |
+| Doors open, not started | Event starts in … | Doors are open · Event starts in … |
+| Before the start, no earlier door time | Event starts in … | Event starts in … |
+| From the start up to the end | Live now | Live now |
+| At or after the end | Ended | Ended |
+| Cancelled, at any point | Cancelled | Cancelled |
+
+- **Cancelled wins** over every time-based label. Closed sales or a sold-out event never mean Ended.
+- **How it looks:** before the start, the caption above ticking Days, Hours, Min and Sec tiles (days only while there are
+  some). These are the same tiles as the door page's "Doors open in" countdown, now shared
+  (`components/countdown-tiles.tsx`), in theme colours on the public pages. Live now, Ended and Cancelled are one line.
+  - **Event page:** the tiles sit on a frosted panel under the schedule row.
+  - **Ticket page:** at the top of the details card.
+  - **Screen readers** hear whole minutes ("Event starts in 1 hr 30 min"), not every second.
+- **One shared calculation:** `lib/event-countdown.ts` (the labels, and `countdownParts`, which the door uses too),
+  displayed by `components/marketplace/event-countdown.tsx`.
+- **Keeping it current:** it updates when its text would change and when the tab comes back into view. Coming back also
+  rechecks the schedule (at most every 30 seconds): the event page asks the server for the page again, and the ticket
+  page reloads its ticket. A reschedule or cancellation shows straight away.
 

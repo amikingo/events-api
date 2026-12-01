@@ -3187,7 +3187,7 @@
     "/v1/organizations/{organizationId}/events/{eventId}/ticket-types": {
       "post": {
         "summary": "Add a ticket type (its limit must fit within the event's capacity). Phase 7: optional price (a decimal string, \"0\" = free, the default; the organizer's currency is copied) and audience (PUBLIC, the default, or STAFF_ONLY: only staff may issue it)",
-        "description": "Phase 11: optional price_windows [{ starts_at, ends_at?, price }] (instants with an offset; start included, end excluded; no end = until the schedule changes; price in the type's currency, 0 = free; up to 20; no overlaps, adjacent allowed). Inside a window a new order pays its price, otherwise the regular price. Errors: 400 with issue codes invalid_range or overlapping_window at body.price_windows.N. The reply adds price_windows, effective_price, effective_is_free and price_valid_until; price stays the regular price.",
+        "description": "Phase 11: optional price_windows [{ starts_at, ends_at?, price | percent }] (instants with an offset; start included, end excluded; no end = until the schedule changes; either an exact price in the type's currency, 0 = free, or a percent of the regular price from -100 to 500 with at most one decimal, worked out at each new order and rounded to whole birr, so it follows later regular-price changes; replies show each window's percent (or null) and the price it gives now; up to 20; no overlaps, adjacent allowed). Inside a window a new order pays its price, otherwise the regular price. Errors: 400 with issue codes invalid_range or overlapping_window at body.price_windows.N. The reply adds price_windows, effective_price, effective_is_free and price_valid_until; price stays the regular price.",
         "tags": [
           "Ticket types"
         ],
@@ -3296,7 +3296,7 @@
     "/v1/organizations/{organizationId}/events/{eventId}/ticket-types/{ticketTypeId}": {
       "patch": {
         "summary": "Update a ticket type (PATCH semantics)",
-        "description": "Phase 11: optional price_windows [{ starts_at, ends_at?, price }] (instants with an offset; start included, end excluded; no end = until the schedule changes; price in the type's currency, 0 = free; up to 20; no overlaps, adjacent allowed). Inside a window a new order pays its price, otherwise the regular price. On PATCH, leaving price_windows out keeps the schedule, a list replaces it as a whole, [] clears it; a refused update changes nothing. Orders already made keep their prices. 400 invalid_range / overlapping_window. Phase 9: its capacity can't go below its confirmed tickets plus unexpired holds (409 capacity_below_registrations: details.confirmed, held, minimum). Deactivating it (PATCH …/status) stops new orders for it; its issued tickets stay usable and returnable, and held orders may still complete by their deadline.",
+        "description": "Phase 11: optional price_windows [{ starts_at, ends_at?, price | percent }] (instants with an offset; start included, end excluded; no end = until the schedule changes; either an exact price in the type's currency, 0 = free, or a percent of the regular price from -100 to 500 with at most one decimal, worked out at each new order and rounded to whole birr, so it follows later regular-price changes; replies show each window's percent (or null) and the price it gives now; up to 20; no overlaps, adjacent allowed). Inside a window a new order pays its price, otherwise the regular price. On PATCH, leaving price_windows out keeps the schedule, a list replaces it as a whole, [] clears it; a refused update changes nothing. Orders already made keep their prices. 400 invalid_range / overlapping_window. Phase 9: its capacity can't go below its confirmed tickets plus unexpired holds (409 capacity_below_registrations: details.confirmed, held, minimum). Deactivating it (PATCH …/status) stops new orders for it; its issued tickets stay usable and returnable, and held orders may still complete by their deadline.",
         "tags": [
           "Ticket types"
         ],
@@ -7765,6 +7765,41 @@
         }
       }
     },
+    "/v1/public/tickets/{code}": {
+      "get": {
+        "summary": "The one-ticket page a ticket's QR link opens ({site}/t/{code}): that pass's code and ticket type, and its event (name, dates, door time, time zone, status, venue, organizer). No login",
+        "description": "Only an issued ticket (CONFIRMED) of an event published at least once; held, released, returned, cancelled or unknown codes are 404 alike. Never includes the holder or buyer, the price, the order, payment, receipt, other tickets, or whether the ticket was used at the door. The code is 8 letters and digits (case and spaces are tidied; anything else is 400). Rate limited per IP; Cache-Control: no-store.",
+        "tags": [
+          "Public"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/payments/cheche/webhook/{organizationId}": {
       "post": {
         "summary": "Phase 7 step 3b: Cheche Pay v2's webhook for one organizer (as bookings). The body only names data.tx_ref; its state always comes from merchant-verify with the organizer's key: SUCCEEDED for the stored amount issues the tickets once",
@@ -9308,11 +9343,15 @@
                 "price": {
                   "type": "string",
                   "pattern": "^\\d{1,10}(\\.\\d{1,2})?$"
+                },
+                "percent": {
+                  "type": "number",
+                  "minimum": -100,
+                  "maximum": 500
                 }
               },
               "required": [
-                "starts_at",
-                "price"
+                "starts_at"
               ],
               "additionalProperties": false
             }
@@ -9383,11 +9422,15 @@
                 "price": {
                   "type": "string",
                   "pattern": "^\\d{1,10}(\\.\\d{1,2})?$"
+                },
+                "percent": {
+                  "type": "number",
+                  "minimum": -100,
+                  "maximum": 500
                 }
               },
               "required": [
-                "starts_at",
-                "price"
+                "starts_at"
               ],
               "additionalProperties": false
             }
