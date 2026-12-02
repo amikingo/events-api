@@ -12,10 +12,12 @@ import { OrganizerApplication } from "./organizer-application.js";
 import { OrganizerDocument } from "./organizer-document.js";
 import { Person } from "./person.js";
 import { Registration } from "./registration.js";
+import { RegistrationFormDefault } from "./registration-form-default.js";
 import { Role } from "./role.js";
 import { RoleModuleAccess } from "./role-module-access.js";
 import { RoleTemplate } from "./role-template.js";
 import { RoleTemplateModuleAccess } from "./role-template-module-access.js";
+import { SavedRegistrationForm } from "./saved-registration-form.js";
 import { StoredFile } from "./stored-file.js";
 import { SubmissionKey } from "./submission-key.js";
 import { TicketAdmission } from "./ticket-admission.js";
@@ -74,10 +76,12 @@ export {
   PaymentCase,
   Person,
   Registration,
+  RegistrationFormDefault,
   Role,
   RoleModuleAccess,
   RoleTemplate,
   RoleTemplateModuleAccess,
+  SavedRegistrationForm,
   StoredFile,
   SubmissionKey,
   TicketAdmission,

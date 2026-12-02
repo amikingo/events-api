@@ -828,3 +828,43 @@ QRs and typed codes still work. Any other QR is refused at the door before anyth
   returned, cancelled and unknown codes are all 404 alike.
 
 **Proof:** `tests/public-ticket.service.test.ts` and integration row 122.
+
+## Registration form answers (2 December 2026)
+
+The event's registration form (see `docs/events.md`) applies to every way a ticket is made. The same server rules
+apply to public checkout, staff checkout, the public single-registration form, staff entry, and free and paid orders.
+
+**Checkout:**
+- **The buyer's contact** is collected once per order, as before; the mobile limit is unchanged.
+- **A form that asks nothing** (a festival, or any QUICK event) takes no holders: today's quick checkout.
+- **Otherwise one holder per ticket:**
+  - built-in details follow their settings;
+  - custom answers come as `answers: { questionId: text | optionId }`.
+- **The answer issues:**
+  - `required` (a visible required question was left blank for that ticket);
+  - `not_collected` (a hidden or unknown question was answered);
+  - `invalid_choice` (an option that isn't listed).
+- **Each issue's path** is `body.items.{i}.holders.{n}.answers.{questionId}`, and its message names the ticket and
+  question, e.g. "Ticket 2 (General Admission): answer 'Which session will you attend?'".
+- **No seat taken:** every check runs before anything is written, so a refusal takes no place.
+
+**Single registrations:** staff entry and the public form take `answers` too, under `body.answers.{questionId}`. Staff
+entering a new guest also follow the built-in settings (the mobile excepted, as on the public form).
+
+**Storage:**
+- **Where:** answers are saved on the ticket (`registration.form_answers`) in the same transaction.
+- **What's kept:** each answer keeps the question's wording and, for a choice, the option's label as they were. Editing
+  the form later never changes an answer.
+- **No guest profile needed:** a ticket with only custom answers gets none.
+
+**Retries and payments:** an idempotent retry returns the original order before any check. A paid hold completes with
+the answers it was given; the payment never asks for the current form.
+
+**Printed batches:** anonymous paper tickets need every question of the event's form to be optional or hidden.
+- **What blocks them:** a required question, built-in (a name) or custom (a session), gives 409
+  `holder_details_required` with `details.required` (the question ids) and `details.questions` (their wording).
+- **The workaround:** register the guests first, then print.
+- **On the pass:** the ticket design still decides whether a collected name appears.
+
+**Who sees answers:** staff see them in the guest list and order detail (`answers`). Public event, ticket, receipt and
+order responses never include them.

@@ -18,6 +18,11 @@ export type OrderTicketDto = {
   price: { amount: string; currency: string };
   /** null for an unnamed QUICK ticket. */
   holder: { person_id: string; first_name: string; last_name: string | null; phone: string | null; email: string | null; affiliation_name: string | null } | null;
+  /**
+   * Answers to the event's custom questions (2 December 2026), each with the question's wording and, for a choice, the
+   * chosen option as they were when the guest answered. Staff only: never in public responses. Empty when none.
+   */
+  answers: Array<{ question_id: string; kind: "TEXT" | "CHOICE"; prompt: string; value: string; option_id: string | null }>;
 };
 
 /**
@@ -77,6 +82,7 @@ function toOrderTicketDto(row: RegistrationWithDetails): OrderTicketDto {
           affiliation_name: row.person.affiliation_name,
         }
       : null,
+    answers: row.form_answers ?? [],
   };
 }
 

@@ -28,6 +28,9 @@ import { ticketTypesRouter } from "./ticket-types.js";
 import { venuesRouter } from "./venues.js";
 import { websiteIntegrationRouter } from "./website-integration.js";
 import { websiteKeysRouter } from "./website-keys.js";
+import { eventRegistrationFormRouter } from "./event-registration-form.js";
+import { registrationFormDefaultsRouter } from "./registration-form-defaults.js";
+import { registrationFormsRouter } from "./registration-forms.js";
 
 /** The v1 mount table. One literal registration per resource router; each router mounted exactly once. */
 export const router = Router();
@@ -40,6 +43,7 @@ router.use("/organizations/:organizationId/venues", venuesRouter);
 router.use("/organizations/:organizationId/events", eventsRouter);
 router.use("/organizations/:organizationId/events/:eventId/ticket-types", ticketTypesRouter);
 router.use("/organizations/:organizationId/events/:eventId/ticket-design", ticketDesignRouter);
+router.use("/organizations/:organizationId/events/:eventId/registration-form", eventRegistrationFormRouter); // its own copy
 router.use("/organizations/:organizationId/events/:eventId/registrations", registrationsRouter);
 router.use("/organizations/:organizationId/events/:eventId/check-ins", checkInsRouter); // Phase 8: the door
 router.use("/organizations/:organizationId/events/:eventId/orders", ordersRouter);
@@ -47,6 +51,8 @@ router.use("/organizations/:organizationId/events/:eventId/ticket-batches", tick
 router.use("/organizations/:organizationId/cheche-pay", chechePayCredentialsRouter); // platform scope: where the money goes
 router.use("/organizations/:organizationId/payment-cases", paymentCasesRouter); // Phase 8: refunds and payment issues
 router.use("/organizations/:organizationId/persons", personsRouter);
+router.use("/organizations/:organizationId/registration-forms", registrationFormsRouter); // saved attendee forms
+router.use("/organizations/:organizationId/registration-form-defaults", registrationFormDefaultsRouter); // one per category
 router.use("/organizations/:organizationId/website-key", websiteKeysRouter); // the key an organizer gives their website
 router.use("/organizations/:organizationId/roles", rolesRouter);
 router.use("/organizations/:organizationId/role-templates", organizationRoleTemplatesRouter);

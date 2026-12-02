@@ -3873,3 +3873,205 @@ test("row 122: one of Hana's three tickets opens only its own pass (event, type,
   assert.equal((await as("SELAM_OWNER", "POST", `${event.path}/registrations/${registration.id}/return`)).status, 200);
   assert.equal((await withServer(app, (baseUrl) => call(baseUrl, "GET", `/v1/public/tickets/${third}`))).status, 404, "a returned code shows nothing");
 });
+
+// --- Attendee registration forms (2 December 2026) -----------------------------------------------------------------
+
+type FormQuestionView = { id: string; kind: string; prompt?: string; setting: string; options?: Array<{ id: string; label: string }> };
+
+const builtInForm = (settings: Record<string, string>) =>
+  ["name", "mobile", "email", "affiliation", "country"].map((id) => ({ id, kind: "BUILT_IN", setting: settings[id] ?? "HIDDEN" }));
+const sessionQuestion = (setting: string) => ({ kind: "CHOICE", prompt: "Which session will you attend?", options: [{ label: "Morning" }, { label: "Afternoon" }], setting });
+
+/** Saves an event's own form as Selam's Owner and returns its questions with their ids. */
+async function saveForm(eventPath: string, questions: unknown[], source: Record<string, unknown> = { kind: "BLANK" }): Promise<FormQuestionView[]> {
+  const saved = await as("SELAM_OWNER", "PUT", `${eventPath}/registration-form`, { form: { source, questions } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  return saved.body.data.form.questions as FormQuestionView[];
+}
+
+/** Selam's current Conference default, for row 127. */
+const formFixture = { selamFormId: "" };
+
+const choiceId = (question: FormQuestionView | undefined, label: string) => question?.options?.find((option) => option.label === label)?.id ?? "";
+
+test("row 123: a Festival is suggested no attendee questions; Hana buys three tickets, VIP included, with her mobile once and no holders; blank paper batches still print", { skip }, async () => {
+  resetPublicLimit();
+  const event = await publishedCheckoutEvent({ name: "Meskel Festival", category: "Festival", registration_mode: "DETAILED" }, [{ code: "VIP", name: "VIP" }]);
+  const suggestion = await as("SELAM_OWNER", "GET", `/v1/organizations/${fixture.selamId}/registration-forms/suggestion?category=Festival`);
+  assert.deepEqual([suggestion.status, suggestion.body.data.source, suggestion.body.data.category_key], [200, "STARTER", "festival"]);
+  await saveForm(event.path, suggestion.body.data.form.questions, suggestion.body.data.form.source);
+
+  const page = await withServer(app, (baseUrl) => call(baseUrl, "GET", event.publicPath));
+  assert.deepEqual([page.body.data.registration_form.questions, page.body.data.registration_mode], [[], "QUICK"]);
+  const bought = await postWithKey(
+    `${event.publicPath}/orders`,
+    orderForm(
+      [
+        { ticket_type_code: "GA", quantity: 2 },
+        { ticket_type_code: "VIP", quantity: 1 },
+      ],
+      "0913123001",
+    ),
+    randomUUID(),
+  );
+  assert.equal(bought.status, 201, JSON.stringify(bought.body));
+  assert.ok((bought.body.data.tickets as Array<{ holder: unknown }>).every((ticket) => ticket.holder === null), "no attendee questions: unnamed tickets");
+  assert.equal((await issueBatch(event.path, { ticket_type_id: event.types.GA, quantity: 5 })).status, 201, "anonymous paper tickets are allowed");
+});
+
+test("row 124: a conference asks three attendees for name, affiliation and a session (job title optional, mobile hidden); a missing second session or an unlisted choice is refused by ticket and question with no seat taken; staff get the same rules", { skip }, async () => {
+  resetPublicLimit();
+  const event = await publishedCheckoutEvent({ name: "Data Conference", category: "Conference", capacity: 50 });
+  const questions = await saveForm(event.path, [
+    ...builtInForm({ name: "REQUIRED", affiliation: "REQUIRED" }),
+    { kind: "TEXT", prompt: "Job title", setting: "OPTIONAL" },
+    sessionQuestion("REQUIRED"),
+  ]);
+  const session = questions.find((question) => question.kind === "CHOICE");
+  const job = questions.find((question) => question.kind === "TEXT");
+  assert.ok(session && job);
+  const morning = choiceId(session, "Morning");
+  const page = await withServer(app, (baseUrl) => call(baseUrl, "GET", event.publicPath));
+  assert.deepEqual((page.body.data.registration_form.questions as Array<{ key: string }>).map((question) => question.key), ["name", "affiliation", job.id, session.id], "hidden questions aren't served");
+
+  const holder = (first: string, answer?: string, extra: Record<string, unknown> = {}) => ({
+    first_name: first,
+    last_name: "Alemu",
+    affiliation_name: "Addis Ababa University",
+    answers: answer === undefined ? {} : { [session.id]: answer },
+    ...extra,
+  });
+  const order = (holders: unknown[]) => postWithKey(`${event.publicPath}/orders`, orderForm([{ ticket_type_code: "GA", quantity: 3, holders }], "0913124001"), randomUUID());
+
+  const missing = await order([holder("Hana", morning), holder("Sara"), holder("Abel", morning)]);
+  assert.deepEqual([missing.status, missing.body.error.details.issues.map((issue: { path: string; code: string }) => [issue.path, issue.code])], [400, [[`body.items.0.holders.1.answers.${session.id}`, "required"]]]);
+  assert.match(missing.body.error.details.issues[0].message, /^Ticket 2 \(General Admission\): answer/);
+  const unlisted = await order([holder("Hana", morning), holder("Sara", randomUUID()), holder("Abel", morning)]);
+  assert.equal(unlisted.body.error.details.issues[0].code, "invalid_choice");
+  const mobile = await order([holder("Hana", morning, { phone: "0911000001" }), holder("Sara", morning), holder("Abel", morning)]);
+  assert.equal(mobile.body.error.details.issues[0].code, "not_collected", "the hidden mobile is refused");
+  assert.equal(await remainingPlaces(event.path), 50, "refusals take no seat");
+
+  const ok = await order([holder("Hana", morning, { answers: { [session.id]: morning, [job.id]: "Lecturer" } }), holder("Sara", choiceId(session, "Afternoon")), holder("Abel", morning)]);
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(await remainingPlaces(event.path), 47);
+  const guests = await as("SELAM_OWNER", "GET", `${event.path}/registrations`);
+  const sara = (guests.body.data as Array<{ person: { first_name: string } | null; answers: Array<{ prompt: string; value: string }> }>).find((row) => row.person?.first_name === "Sara");
+  assert.deepEqual(sara?.answers.map((answer) => [answer.prompt, answer.value]), [["Which session will you attend?", "Afternoon"]], "staff see the answers");
+  assert.ok(!JSON.stringify(ok.body).includes("Afternoon"), "the buyer's reply carries no answers");
+
+  const staffOrder = await as("SELAM_OWNER", "POST", `${event.path}/orders`, { items: [{ ticket_type_id: event.types.GA, quantity: 1, holders: [holder("Mimi")] }] });
+  assert.deepEqual([staffOrder.status, staffOrder.body.error?.details?.issues?.[0]?.path], [400, `body.items.0.holders.0.answers.${session.id}`]);
+  const staffSingle = await as("SELAM_OWNER", "POST", `${event.path}/registrations`, { person: { first_name: "Mimi", last_name: "Alemu", affiliation_name: "AAU" } });
+  assert.deepEqual([staffSingle.status, staffSingle.body.error?.details?.issues?.[0]?.path], [400, `body.answers.${session.id}`]);
+  assert.equal(await remainingPlaces(event.path), 47);
+});
+
+test("row 125: with the name optional, a required session alone blocks anonymous batches; once every question is optional or hidden the batch prints", { skip }, async () => {
+  resetPublicLimit();
+  const event = await publishedCheckoutEvent({ name: "Session Summit", category: "Conference" });
+  const questions = await saveForm(event.path, [...builtInForm({ name: "OPTIONAL" }), sessionQuestion("REQUIRED")]);
+  const session = questions.find((question) => question.kind === "CHOICE");
+  assert.ok(session);
+  const refused = await issueBatch(event.path, { ticket_type_id: event.types.GA, quantity: 10 });
+  assert.deepEqual([refused.status, refused.body.error?.code, refused.body.error?.details?.required], [409, "holder_details_required", [session.id]]);
+
+  await saveForm(event.path, questions.map((question) => (question.id === session.id ? { ...question, setting: "OPTIONAL" } : question)));
+  assert.equal((await issueBatch(event.path, { ticket_type_id: event.types.GA, quantity: 10 })).status, 201);
+});
+
+test("row 126: a blank conference stays blank and another keeps its copy when Selam changes its Conference default; a new conference gets the new default; Abay uses its own default", { skip }, async () => {
+  resetPublicLimit();
+  const forms = `/v1/organizations/${fixture.selamId}/registration-forms`;
+  const v1 = await as("SELAM_OWNER", "POST", forms, { name: "Selam conference v1", form: { questions: builtInForm({ name: "REQUIRED" }) } });
+  assert.equal(v1.status, 201, JSON.stringify(v1.body));
+  assert.equal((await as("SELAM_OWNER", "PUT", `/v1/organizations/${fixture.selamId}/registration-form-defaults/conference`, { form_id: v1.body.data.id })).status, 200);
+
+  const blank = await publishedCheckoutEvent({ name: "Blank Conference", category: "Conference" });
+  await saveForm(blank.path, builtInForm({}), { kind: "BLANK" });
+  const copied = await publishedCheckoutEvent({ name: "Copied Conference", category: "Conference" });
+  const suggested = (await as("SELAM_OWNER", "GET", `${forms}/suggestion?category=conference`)).body.data;
+  assert.deepEqual([suggested.source, suggested.form.source.id], ["DEFAULT", v1.body.data.id]);
+  await saveForm(copied.path, suggested.form.questions, suggested.form.source);
+
+  // Selam rewrites v1 to ask for an affiliation too, and makes v2 its new Conference default.
+  assert.equal((await as("SELAM_OWNER", "PATCH", `${forms}/${v1.body.data.id}`, { form: { questions: builtInForm({ name: "REQUIRED", affiliation: "REQUIRED" }) } })).status, 200);
+  const v2 = await as("SELAM_OWNER", "POST", forms, { name: "Selam conference v2", form: { questions: [...builtInForm({ name: "REQUIRED" }), sessionQuestion("REQUIRED")] } });
+  assert.equal((await as("SELAM_OWNER", "PUT", `/v1/organizations/${fixture.selamId}/registration-form-defaults/conference`, { form_id: v2.body.data.id })).status, 200);
+
+  const blankNow = (await as("SELAM_OWNER", "GET", `${blank.path}/registration-form`)).body.data;
+  assert.deepEqual([blankNow.saved, (blankNow.form.questions as FormQuestionView[]).filter((question) => question.setting !== "HIDDEN").length], [true, 0], "the blank event stays blank");
+  const copiedNow = (await as("SELAM_OWNER", "GET", `${copied.path}/registration-form`)).body.data.form.questions as FormQuestionView[];
+  assert.deepEqual(copiedNow.filter((question) => question.setting !== "HIDDEN").map((question) => question.id), ["name"], "the copy keeps v1 as it was applied");
+  const fresh = (await as("SELAM_OWNER", "GET", `${forms}/suggestion?category=Conference`)).body.data;
+  assert.equal(fresh.form.source.id, v2.body.data.id, "a new conference gets the new default");
+
+  const abay = guestFixturePhase6.abayId;
+  const abayOwner = await tokenFor(ABAY_OWNER_ID);
+  const own = await asToken(abayOwner, "POST", `/v1/organizations/${abay}/registration-forms`, { name: "Abay conference", form: { questions: builtInForm({ name: "OPTIONAL" }) } });
+  assert.equal(own.status, 201, JSON.stringify(own.body));
+  assert.equal((await asToken(abayOwner, "PUT", `/v1/organizations/${abay}/registration-form-defaults/conference`, { form_id: own.body.data.id })).status, 200);
+  const abaySuggestion = (await asToken(abayOwner, "GET", `/v1/organizations/${abay}/registration-forms/suggestion?category=Conference`)).body.data;
+  assert.equal(abaySuggestion.form.source.id, own.body.data.id);
+  assert.equal((await as("SELAM_OWNER", "GET", `${forms}/suggestion?category=Conference`)).body.data.form.source.id, v2.body.data.id, "Selam's default is untouched");
+  Object.assign(formFixture, { selamFormId: v2.body.data.id as string });
+});
+
+test("row 127: Abay can't read, change, copy, set as its default or apply Selam's saved form", { skip }, async () => {
+  const abay = guestFixturePhase6.abayId;
+  const abayOwner = await tokenFor(ABAY_OWNER_ID);
+  const selamForm = formFixture.selamFormId;
+  assert.ok(selamForm);
+  const abayForms = `/v1/organizations/${abay}/registration-forms`;
+  assert.equal((await asToken(abayOwner, "GET", `${abayForms}/${selamForm}`)).status, 404);
+  assert.equal((await asToken(abayOwner, "PATCH", `${abayForms}/${selamForm}`, { name: "Taken" })).status, 404);
+  assert.equal((await asToken(abayOwner, "POST", `${abayForms}/${selamForm}/copy`, {})).status, 404);
+  assert.equal((await asToken(abayOwner, "PUT", `/v1/organizations/${abay}/registration-form-defaults/festival`, { form_id: selamForm })).status, 404);
+  const abayEvent = await asToken(abayOwner, "POST", `/v1/organizations/${abay}/events`, { name: "Abay Talks", starts_at: "2027-08-01T07:00:00+03:00", ends_at: "2027-08-01T18:00:00+03:00" });
+  assert.equal(abayEvent.status, 201, JSON.stringify(abayEvent.body));
+  const apply = await asToken(abayOwner, "PUT", `/v1/organizations/${abay}/events/${abayEvent.body.data.id}/registration-form`, {
+    form: { source: { kind: "SAVED", id: selamForm }, questions: builtInForm({ name: "REQUIRED" }) },
+  });
+  assert.equal(apply.status, 404);
+  assert.equal((await as("SELAM_OWNER", "GET", `/v1/organizations/${fixture.selamId}/registration-forms/${selamForm}`)).status, 200, "Selam still has it");
+});
+
+test("row 128: after the form changes, earlier answers keep their wording; a retried order and a payment completion don't ask for the new form", { skip }, async () => {
+  resetPublicLimit();
+  stubChechePay();
+  try {
+    const event = await publishedCheckoutEvent({ name: "Changing Conference", category: "Conference" });
+    assert.equal((await as("SELAM_OWNER", "PATCH", `${event.path}/ticket-types/${event.types.GA}`, { price: "300" })).status, 200);
+    const questions = await saveForm(event.path, [...builtInForm({ name: "REQUIRED" }), sessionQuestion("REQUIRED")]);
+    const session = questions.find((question) => question.kind === "CHOICE");
+    assert.ok(session);
+    const body = orderForm([{ ticket_type_code: "GA", quantity: 1, holders: [{ first_name: "Hana", last_name: "Bekele", answers: { [session.id]: choiceId(session, "Morning") } }] }], "0913128001");
+    const key = randomUUID();
+    const held = await postWithKey(`${event.publicPath}/orders`, body, key);
+    assert.deepEqual([held.status, held.body.data.status], [201, "PENDING_PAYMENT"], JSON.stringify(held.body));
+
+    // The organizer rewords the session question and adds a required T-shirt size.
+    await saveForm(event.path, [
+      ...builtInForm({ name: "REQUIRED" }),
+      { ...session, prompt: "Pick your session", options: [{ id: choiceId(session, "Morning"), label: "Early" }, { label: "Late" }] },
+      { kind: "CHOICE", prompt: "T-shirt size", options: [{ label: "M" }, { label: "L" }], setting: "REQUIRED" },
+    ]);
+
+    const replay = await postWithKey(`${event.publicPath}/orders`, body, key);
+    assert.deepEqual([replay.status, replay.body.data.reference], [200, held.body.data.reference], "a retry returns the original order");
+    const txRef = await txRefOf(held.body.data.reference);
+    ledger.set(txRef, { status: "SUCCEEDED", amount: "300.00" });
+    assert.equal((await signedWebhook(txRef)).body.data.order_status, "CONFIRMED", "the payment completes with the answers already given");
+
+    const order = await TicketOrder.findOne({ where: { reference: held.body.data.reference }, raw: true });
+    assert.ok(order);
+    const [ticket] = await Registration.findAll({ where: { order_id: order.id }, raw: true });
+    assert.deepEqual(
+      (ticket?.form_answers ?? []).map((answer) => [answer.prompt, answer.value]),
+      [["Which session will you attend?", "Morning"]],
+      "the answer keeps the wording and choice it was given with",
+    );
+  } finally {
+    mock.restoreAll();
+  }
+});

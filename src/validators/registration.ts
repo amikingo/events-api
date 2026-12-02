@@ -4,6 +4,7 @@ import type { RegistrationStatus } from "../models/registration.js";
 import { booleanQuerySchema, idempotencyKeySchema, paginationQuerySchema, uuidSchema } from "./common.js";
 import { eventParamsSchema } from "./event.js";
 import { personInputSchema, searchTextSchema } from "./person.js";
+import { answersSchema } from "./registration-form.js";
 
 const statusSchema = z.enum(["CONFIRMED", "CANCELLED"] as const satisfies readonly RegistrationStatus[]);
 
@@ -16,6 +17,8 @@ export const registrationCreateSchema = z
     person_id: uuidSchema.optional(),
     person: personInputSchema.optional(),
     ticket_type_id: uuidSchema.optional(),
+    /** Answers to the event's custom questions (2 December 2026): question id → text, or the chosen option's id. */
+    answers: answersSchema,
   })
   .superRefine((value, ctx) => {
     if (value.person_id === undefined && value.person === undefined) {

@@ -29,6 +29,7 @@ const attributes = [
   "category",
   "registration_mode",
   "holder_fields",
+  "registration_form",
   "purchase_limit_per_mobile",
   "online_sales",
   "published_at",

@@ -7,7 +7,7 @@ import {
   type TicketBatchDto,
   type TicketBatchPrintDto,
 } from "../mappers/ticket-batch.mapper.js";
-import type { EventRow, HolderFieldKey } from "../models/event.js";
+import type { EventRow } from "../models/event.js";
 import type { RegistrationRow } from "../models/registration.js";
 import type { TicketBatchRow } from "../models/ticket-batch.js";
 import { eventRepository } from "../repositories/event.repository.js";
@@ -19,6 +19,7 @@ import { ticketTypeRepository } from "../repositories/ticket-type.repository.js"
 import { venueRepository } from "../repositories/venue.repository.js";
 import { buildPagination } from "../utils/pagination.js";
 import { generateRegistrationCode } from "../utils/registration-code.js";
+import { effectiveForm, requiredQuestions } from "../utils/registration-form.js";
 import { requestHash } from "../utils/request-hash.js";
 import type { TicketBatchCreateInput, TicketBatchListQuery, TicketBatchReturnInput } from "../validators/ticket-batch.js";
 import { ensureFound, runTransaction } from "./helpers.js";
@@ -55,13 +56,14 @@ export type BatchReturnOutcome = "RETURNED" | "ALREADY_RETURNED" | "ALREADY_ADMI
 export type BatchReturnResultDto = { results: Array<{ code: string; outcome: BatchReturnOutcome }>; batch: TicketBatchDto };
 
 /**
- * Anonymous tickets need every holder detail to be optional: a QUICK event collects none; a DETAILED event qualifies
- * when nothing is REQUIRED. Otherwise each guest is registered first (a staff order) and their tickets printed.
+ * Anonymous tickets need every attendee question of the event's registration form to be optional or hidden: a form
+ * that asks nothing (a QUICK event) qualifies, and so does one whose questions are all optional. A required question,
+ * built-in (a name) or custom (a session choice), blocks it: each guest is registered first (a staff order) and their
+ * tickets printed. `required` lists the question ids (built-in keys or custom ids), `questions` their wording.
  */
 function assertAnonymousTicketsAllowed(event: EventRow): void {
-  if (event.registration_mode === "QUICK") return;
-  const required = (Object.entries(event.holder_fields) as Array<[HolderFieldKey, string]>).filter(([, setting]) => setting === "REQUIRED").map(([key]) => key);
-  if (required.length > 0) throw new HolderDetailsRequiredError(undefined, { required });
+  const questions = requiredQuestions(effectiveForm(event));
+  if (questions.length > 0) throw new HolderDetailsRequiredError(undefined, { required: questions.map((question) => question.id), questions });
 }
 
 /** DRAFT or PUBLISHED and not ended. The online sales window doesn't apply to paper. */

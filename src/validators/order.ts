@@ -13,12 +13,14 @@ import {
 } from "./common.js";
 import { eventParamsSchema } from "./event.js";
 import { publicEventParamsSchema } from "./public-event.js";
+import { answersSchema } from "./registration-form.js";
 
 /**
  * Checkout (Phase 7): one buyer gets several tickets, of one or more ticket types, in one order.
  * - `items`: each ticket type once, with a whole quantity (at most 20 tickets per order in total; the service checks).
- * - `holders`: for a DETAILED event, one entry per ticket of the item, with the details the event collects (the
- *   service applies its required and hidden fields). A QUICK event takes none: its tickets are unnamed.
+ * - `holders`: when the event's registration form asks anything, one entry per ticket of the item, with the built-in
+ *   details and custom answers it asks for (the service applies its required, hidden and choice rules). A form that
+ *   asks nothing (a QUICK event) takes none: its tickets are unnamed.
  * - `buyer_mobile`: the Ethiopian mobile the codes are sent to, stored as +251…; what the purchase limit counts by.
  *   On the public form it is required unless the buyer is signed in (then the account's verified mobile is used).
  * Prices are never sent: the server resolves them from the ticket types.
@@ -31,6 +33,8 @@ export const holderSchema = z.strictObject({
   email: contactEmailSchema,
   affiliation_name: nullableText(200),
   country: countryCodeSchema.nullable().optional(),
+  /** Answers to the event's custom questions (2 December 2026): question id → text, or the chosen option's id. */
+  answers: answersSchema,
 });
 
 const quantitySchema = z.number().int().min(1).max(20);

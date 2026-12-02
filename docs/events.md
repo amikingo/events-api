@@ -335,3 +335,60 @@ and gate rules, whatever they paid.
 - the table `ticket_type_price_window` (migration `20261210000000`). It has a composite key onto the ticket type of
   the same event and organization, `CHECK price >= 0`, and `CHECK ends_at > starts_at`.
 
+
+## Attendee registration forms and category presets (2 December 2026)
+
+Each event has one registration form, shared by all its ticket types (General Admission, VIP and the rest). It says
+what each ticket holder is asked, in order.
+
+**The form:**
+- **Built-in details:** all five are always listed: name, mobile, email, organization or affiliation, country. Their
+  storage and validation are unchanged; they live on the guest profile.
+- **Custom questions:** up to 20, either short text or multiple choice. A multiple-choice question has 2–20 distinct,
+  non-empty options, for example "Which session will you attend?" with Morning or Afternoon.
+- **Each question** is `HIDDEN` (not asked, an answer is refused), `OPTIONAL` (asked, may be blank) or `REQUIRED`
+  (asked, needed for every ticket holder). Required implies shown.
+- **Ids:** questions and options keep their ids across edits, and new ones get ids from the server, so an answer always
+  points at the question it answered.
+- **The name rule:** with the name hidden, the other built-ins must be hidden too, because they need a guest profile.
+  Custom questions don't need a name.
+
+**Where it's stored:**
+- **`event.registration_form`:** the event's own copy. Saving it also writes `holder_fields` (the built-in settings)
+  and `registration_mode` (QUICK when nothing is asked, DETAILED otherwise), so every older path reads the same rules.
+  Once an event has a form, PATCH can't set those two (409 `use_registration_form`).
+- **Events saved before forms:** they have no copy, and keep their behaviour (`effectiveForm`). QUICK asks nothing;
+  DETAILED asks the built-ins as set.
+
+**Reusable forms and category presets:**
+- **Saved forms (`registration_form`):** an organizer's forms, with names unique per organizer, ignoring case. They can
+  be created, renamed, edited, copied (new question ids) and deleted.
+- **Category defaults (`registration_form_default`):** at most one default form per category; one form may serve
+  several categories.
+- **Category keys:** the event's free-text category in lower case, letters and digits joined by "-". So "Conference"
+  and "conference" match, as on the website.
+- **The suggestion for a category:** the organizer's own default, then the platform starter, else none. An
+  uncategorized event still uses the builder.
+  - **Festival:** no attendee questions.
+  - **Conference:** each attendee's name and organization or affiliation, required.
+  - **Starters** are read only; editing one means saving it as your own form.
+- **Applying always copies.** Editing or deleting a saved form, or changing a default, never changes an event that
+  already has its copy, nor the answers its guests gave. Future events use the new default.
+- **Tenant safety:** every saved form is read by organization and id. Another organizer's form id is 404 for reading,
+  editing, copying, setting as a default or applying (as an event's `source.id`).
+
+**Endpoints** (Events permission: view to read; create, update or delete to change):
+- `GET|PUT /v1/organizations/{org}/events/{eventId}/registration-form`
+- `GET|POST /v1/organizations/{org}/registration-forms`
+- `GET /v1/organizations/{org}/registration-forms/suggestion?category=…`
+- `GET|PATCH|DELETE /v1/organizations/{org}/registration-forms/{formId}`
+- `POST …/{formId}/copy`
+- `GET /v1/organizations/{org}/registration-form-defaults`
+- `PUT|DELETE …/registration-form-defaults/{categoryKey}`
+
+**Responses:**
+- **The staff event response** includes the form in use (`registration_form`) and `registration_form_saved`.
+- **The public event page** serves only the visible questions, in order. Each question's id (and each option's) is
+  given as `key`, and answers are sent under those keys.
+
+**Proof:** database rows 123–128 and `tests/registration-form.test.ts`.

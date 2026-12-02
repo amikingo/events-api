@@ -5,6 +5,7 @@ import type { CustomerAuthContext } from "../middleware/authentication.js";
 import { eventRepository } from "../repositories/event.repository.js";
 import { registrationRepository } from "../repositories/registration.repository.js";
 import { holderFieldIssues } from "../utils/holder-fields.js";
+import { collectsAttendees, derivedSettings, effectiveForm } from "../utils/registration-form.js";
 import { requestHash } from "../utils/request-hash.js";
 import type { PublicRegistrationInput } from "../validators/public-registration.js";
 import { customerAuthService } from "./customer-auth.service.js";
@@ -35,10 +36,12 @@ async function registerFromPublicForm(
     throw new PrivacyNoticeOutdatedError(undefined, { current: PRIVACY_NOTICE_VERSION });
   }
 
-  // Phase 7: a DETAILED event's required and hidden holder fields. The phone here is also the buyer's delivery mobile,
-  // so the mobile setting doesn't apply to it.
-  if (event.registration_mode === "DETAILED") {
-    const issues = holderFieldIssues(event.holder_fields, input, "body", ["mobile"]);
+  // Phase 7: the required and hidden built-in details of the event's registration form (2 December 2026: its own form,
+  // or the one its older settings describe). The phone here is also the buyer's delivery mobile, so the mobile setting
+  // doesn't apply to it. Custom answers are checked by the registration core, under the event lock.
+  const form = effectiveForm(event);
+  if (collectsAttendees(form)) {
+    const issues = holderFieldIssues(derivedSettings(form).holder_fields, input, "body", ["mobile"]);
     if (issues.length > 0) throw new ValidationAppError("Request validation failed", { issues });
   }
 
@@ -74,6 +77,7 @@ async function registerFromPublicForm(
         actorId: null,
         // The notice the form showed, and when: the submission time.
         evidence: { privacyNoticeVersion: input.privacy_notice_version, shownAt: new Date() },
+        answers: input.answers,
       },
       { scope: "PUBLIC_REGISTRATION", key: idempotencyKey, requestHash: requestHash({ event_id: event.id, body: input, user_id: account?.userId }) },
       transaction,

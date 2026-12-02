@@ -3501,6 +3501,624 @@
         }
       }
     },
+    "/v1/organizations/{organizationId}/events/{eventId}/registration-form": {
+      "get": {
+        "summary": "The event's attendee registration form: { form, saved }. saved is false for an event from before forms (the form its registration_mode and holder_fields describe)",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save the event's own copy of its registration form ({ form }; a blank form, everything hidden, is kept as chosen). Also sets holder_fields and registration_mode (QUICK when nothing is asked) to match",
+        "description": "A form lists the five built-in details (BUILT_IN: name, mobile, email, affiliation, country) once each and up to 20 custom questions (TEXT, or CHOICE with 2 to 20 distinct options), in display order, each HIDDEN, OPTIONAL or REQUIRED. Existing question and option ids are kept; new ones get ids. With the name hidden, the other built-ins must be hidden too. source records what it was based on (STARTER, SAVED with this organizer's form id, or BLANK). Allowed after registrations: earlier answers keep the wording they were given with. Changing a saved form or a category default later never changes this copy. Errors: 400 validation_error, 404 unknown event or another organizer's form (source.id), 409 CLOSED or CANCELLED event.",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventRegistrationFormSaveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/registration-forms": {
+      "get": {
+        "summary": "The organizer's saved registration forms (each with default_for: the categories it is the default for) and the platform's starters (Festival: no attendee questions; Conference: name and affiliation required)",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Save a reusable registration form: { name, form }",
+        "description": "A form lists the five built-in details (BUILT_IN: name, mobile, email, affiliation, country) once each and up to 20 custom questions (TEXT, or CHOICE with 2 to 20 distinct options), in display order, each HIDDEN, OPTIONAL or REQUIRED. Existing question and option ids are kept; new ones get ids. With the name hidden, the other built-ins must be hidden too. Names are unique per organizer, ignoring case. Errors: 400 validation_error, 409 form_name_taken.",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationFormCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/registration-forms/suggestion": {
+      "get": {
+        "summary": "The form to suggest for an event category (?category=Conference): the organizer's default for it, else the platform's starter, else none. { category_key, source DEFAULT | STARTER | NONE, form | null }",
+        "description": "Categories match ignoring case and punctuation (\"Conference\" and \"conference\" are the same key). Applying the suggestion copies it into the event (PUT …/events/{eventId}/registration-form).",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/registration-forms/{formId}": {
+      "get": {
+        "summary": "One saved registration form",
+        "description": "Errors: 404, including another organizer's form.",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "formId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Rename or rewrite a saved form ({ name?, form? }). Events that applied it keep their own copies; future events using it as a default get the new version",
+        "description": "Errors: 400 validation_error, 404 (another organizer's form too), 409 form_name_taken.",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "formId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationFormUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a saved form and the category defaults that used it. Events keep their own copies",
+        "description": "Errors: 404 (another organizer's form too).",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "formId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/registration-forms/{formId}/copy": {
+      "post": {
+        "summary": "Copy a saved form ({ name? }; default \"… (copy)\"). The copy gets new question ids",
+        "description": "Errors: 404 (another organizer's form too), 409 form_name_taken.",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "formId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationFormCopyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/registration-form-defaults": {
+      "get": {
+        "summary": "The organizer's default form per category: [{ category_key, form_id, form_name }]",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organizationId}/registration-form-defaults/{categoryKey}": {
+      "put": {
+        "summary": "Make a saved form the default for a category ({ form_id }; categoryKey in lower case, e.g. conference). One default per category; one form may serve several. Only events set up afterwards use it",
+        "description": "Errors: 400 validation_error, 404 unknown form or another organizer's form.",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "categoryKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationFormDefaultRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Clear the category's default (the platform starter is suggested again, if there is one)",
+        "description": "Errors: 404 when the category has no default.",
+        "tags": [
+          "Registration forms"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "categoryKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success envelope: { success: true, data, meta?, message? }"
+          },
+          "default": {
+            "description": "Error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations/{organizationId}/events/{eventId}/ticket-types": {
       "post": {
         "summary": "Add a ticket type (its limit must fit within the event's capacity). Phase 7: optional price (a decimal string, \"0\" = free, the default; the organizer's currency is copied) and audience (PUBLIC, the default, or STAFF_ONLY: only staff may issue it)",
@@ -5943,7 +6561,7 @@
     "/v1/organizations/{organizationId}/events/{eventId}/orders": {
       "post": {
         "summary": "Phase 7 checkout by staff: several tickets of one or more ticket types in one order (STAFF_ONLY types allowed). 201 with the order and every code; the same Idempotency-Key and body again returns it with 200",
-        "description": "items: [{ ticket_type_id, quantity, holders? }] (at most 20 tickets; each type once). DETAILED events need one holder per ticket following holder_fields; QUICK events take none (unnamed tickets). buyer_mobile is optional for staff (no SMS without it) unless the event has a purchase limit (Phase 8: then 400 with issues[].code buyer_mobile_required); the purchase limit counts by it. All or nothing. Errors: 400 validation_error (issues[].path names the item and holder, e.g. body.items.0.holders.2.affiliation_name; codes required, not_collected, required_with_details, holders_count, too_many_tickets, mixed_currency), 404 unknown ticket type, 409 registration_closed, 409 ticket_type_inactive, 409 capacity_reached (details.scope, remaining), 409 purchase_limit_reached (details.limit, held, requested), 409 paid_sales_unavailable (details.reason NO_CHECHE_PAY_KEYS, CHECHE_PAY_NOT_CONFIGURED or CURRENCY), 409 idempotency_key_reused. Step 3b: a paid order needs buyer_mobile, and answers PENDING_PAYMENT with payment.checkout_url and order_token for the buyer.",
+        "description": "items: [{ ticket_type_id, quantity, holders? }] (at most 20 tickets; each type once). When the event's registration form asks anything, one holder per ticket following it: built-in details, and answers { questionId: text | optionId } to its custom questions; a form that asks nothing (QUICK) takes none (unnamed tickets). Answers are kept on each ticket with the questions' wording. buyer_mobile is optional for staff (no SMS without it) unless the event has a purchase limit (Phase 8: then 400 with issues[].code buyer_mobile_required); the purchase limit counts by it. All or nothing. Errors: 400 validation_error (issues[].path names the item and holder, e.g. body.items.0.holders.2.affiliation_name; e.g. body.items.0.holders.1.answers.{questionId}, with a message naming the ticket and question; codes required, not_collected, invalid_choice, required_with_details, holders_count, too_many_tickets, mixed_currency), 404 unknown ticket type, 409 registration_closed, 409 ticket_type_inactive, 409 capacity_reached (details.scope, remaining), 409 purchase_limit_reached (details.limit, held, requested), 409 paid_sales_unavailable (details.reason NO_CHECHE_PAY_KEYS, CHECHE_PAY_NOT_CONFIGURED or CURRENCY), 409 idempotency_key_reused. Step 3b: a paid order needs buyer_mobile, and answers PENDING_PAYMENT with payment.checkout_url and order_token for the buyer.",
         "tags": [
           "Orders"
         ],
@@ -6537,7 +7155,7 @@
     "/v1/organizations/{organizationId}/events/{eventId}/registrations": {
       "post": {
         "summary": "Register a guest (person_id or a new person); 201 when a place was taken, 200 when already registered",
-        "description": "Phase 8: on an event with a purchase limit the guest needs an Ethiopian mobile (400 issues[].code buyer_mobile_required at body.person_id or body.person.phone). Same rules as the public form: a PUBLISHED event, not ended, inside its registration window, an active ticket type and a free place at both the event and the ticket type. Staff may also issue STAFF_ONLY ticket types (Phase 7). Errors: 409 registration_closed (details.reason), 409 capacity_reached (details.scope), 409 already_registered, 409 ticket_type_inactive, 409 person_inactive, 409 payment_required (a ticket type whose price right now is above zero, a scheduled price window included (Phase 11), or bringing back a ticket that was paid for: checkout only; details.price, currency, price_valid_until), 400 ticket_type_required.",
+        "description": "Phase 8: on an event with a purchase limit the guest needs an Ethiopian mobile (400 issues[].code buyer_mobile_required at body.person_id or body.person.phone). Same rules as the public form: a PUBLISHED event, not ended, inside its registration window, an active ticket type and a free place at both the event and the ticket type. Staff may also issue STAFF_ONLY ticket types (Phase 7). 2 December 2026: answers { questionId: text | optionId } to the event's custom questions follow its registration form (400 issues at body.answers.{questionId}: required, not_collected, invalid_choice), and a new person follows its built-in details (mobile excepted); the answers are kept on the ticket and shown in the guest list. Errors: 409 registration_closed (details.reason), 409 capacity_reached (details.scope), 409 already_registered, 409 ticket_type_inactive, 409 person_inactive, 409 payment_required (a ticket type whose price right now is above zero, a scheduled price window included (Phase 11), or bringing back a ticket that was paid for: checkout only; details.price, currency, price_valid_until), 400 ticket_type_required.",
         "tags": [
           "Registrations"
         ],
@@ -6604,7 +7222,7 @@
         }
       },
       "get": {
-        "summary": "The event's guest list, newest first (q searches the guest's names, email and phone, and since Phase 7 the ticket code and the order's buyer mobile). Phase 7: person is null for an unnamed QUICK ticket; each entry has order { id, reference, buyer_mobile } and price { amount, currency }; confirmation is the ticket's own SMS or its order's. Phase 8: checked_in_at and checked_in_by (null until admitted at the door); checked_in=true|false filters",
+        "summary": "The event's guest list, newest first (q searches the guest's names, email and phone, and since Phase 7 the ticket code and the order's buyer mobile). Phase 7: person is null for an unnamed QUICK ticket; each entry has order { id, reference, buyer_mobile } and price { amount, currency }; confirmation is the ticket's own SMS or its order's. Phase 8: checked_in_at and checked_in_by (null until admitted at the door); checked_in=true|false filters. 2 December 2026: answers, each with the question's wording and the chosen option as they were when answered",
         "tags": [
           "Registrations"
         ],
@@ -7066,7 +7684,7 @@
     "/v1/organizations/{organizationId}/events/{eventId}/ticket-batches": {
       "post": {
         "summary": "Printed tickets: set aside places of one ticket type as a batch of paper tickets (Idempotency-Key required). 201 with the batch; the same key and body again returns it with 200",
-        "description": "Body: { ticket_type_id, quantity (1-500), price_amount? }. price_amount is the face value printed on every ticket, in the ticket type's currency (\"0\" is free); left out, the price a new order pays now (a scheduled window counts). Each ticket is CONFIRMED at once with its own code from the platform-wide code space and takes one place against the event and the ticket type (existing tickets and active holds counted). No buyer, order, payment, receipt or SMS; the per-mobile purchase limit doesn't apply. Allowed for DRAFT and PUBLISHED events that haven't ended; the online sales window doesn't apply. Reply: { id, event_id, number, ticket_type { id, code, name }, price { amount, currency }, quantity, issued_by, issued_at, counts { issued, returned, scanned, outstanding } } (no codes). Errors: 400 validation_error, 404 unknown event or ticket type, 409 holder_details_required (the event requires attendee details: details.required; register each guest first), 409 invalid_event_state (CLOSED, CANCELLED or ended), 409 ticket_type_inactive, 409 capacity_reached (details.scope, remaining), 409 idempotency_key_reused.",
+        "description": "Body: { ticket_type_id, quantity (1-500), price_amount? }. price_amount is the face value printed on every ticket, in the ticket type's currency (\"0\" is free); left out, the price a new order pays now (a scheduled window counts). Each ticket is CONFIRMED at once with its own code from the platform-wide code space and takes one place against the event and the ticket type (existing tickets and active holds counted). No buyer, order, payment, receipt or SMS; the per-mobile purchase limit doesn't apply. Allowed for DRAFT and PUBLISHED events that haven't ended; the online sales window doesn't apply. Reply: { id, event_id, number, ticket_type { id, code, name }, price { amount, currency }, quantity, issued_by, issued_at, counts { issued, returned, scanned, outstanding } } (no codes). Errors: 400 validation_error, 404 unknown event or ticket type, 409 holder_details_required (the event's registration form has a required question, built-in or custom: details.required lists their ids and details.questions their wording; register each guest first. Hidden and optional questions allow anonymous batches), 409 invalid_event_state (CLOSED, CANCELLED or ended), 409 ticket_type_inactive, 409 capacity_reached (details.scope, remaining), 409 idempotency_key_reused.",
         "tags": [
           "Printed tickets"
         ],
@@ -7614,7 +8232,7 @@
     },
     "/v1/public/organizations/{organizationSlug}/events/{eventSlug}": {
       "get": {
-        "summary": "Public event page by both slugs: any event published at least once (also UNLISTED, ended, closed or cancelled); 404 for drafts. Phase 7: ticket_types lists active PUBLIC types with price, currency and is_free (Phase 11: the price a new order pays now, with price_valid_until when it changes; it binds when checkout reserves the ticket); plus registration_mode, holder_fields and purchase_limit_per_mobile. registration_open needs an active public ticket type",
+        "summary": "Public event page by both slugs: any event published at least once (also UNLISTED, ended, closed or cancelled); 404 for drafts. Phase 7: ticket_types lists active PUBLIC types with price, currency and is_free (Phase 11: the price a new order pays now, with price_valid_until when it changes; it binds when checkout reserves the ticket); plus registration_mode, holder_fields, purchase_limit_per_mobile and registration_form (the visible questions, in order, that each ticket holder is asked, each with a key, kind, prompt, setting and a choice's options [{ key, label }]; answers are sent under these keys; none means the quick checkout). Never the guests' answers. registration_open needs an active public ticket type",
         "tags": [
           "Public"
         ],
@@ -7759,7 +8377,7 @@
     "/v1/public/organizations/{organizationSlug}/events/{eventSlug}/registrations": {
       "post": {
         "summary": "Register for an event, without an account or signed in with one (Idempotency-Key required): 201 with the code; the same key and form again, or a signed-in guest already registered, returns the registration with 200",
-        "description": "Without an account, phone is required and a new, unlinked guest profile is made. With a guest's access token, phone is ignored: the account's linked profile is used or created with its verified mobile. Same rules as staff entry: the event must be taking registrations, the ticket type active and a place free. Phase 7: a DETAILED event's holder_fields apply (400 with issues[].code required or not_collected); a STAFF_ONLY ticket type is 404 even by code; a ticket type whose price right now is above zero (Phase 11: a scheduled price window counts) is 409 payment_required (details.price, currency, price_valid_until). Errors: 400 validation_error (e.g. headers.idempotency-key, a non-Ethiopian mobile), 404 unknown event or ticket type, 409 privacy_notice_outdated (details.current), 409 idempotency_key_reused, 409 registration_closed (details.reason, NO_PUBLIC_TICKETS when only staff-only types are active), 409 online_sales_closed (a paper-only event: online_sales false), 409 capacity_reached (details.scope), 409 payment_required, 400 ticket_type_required, 429 rate_limited (10 a minute per IP).",
+        "description": "Without an account, phone is required and a new, unlinked guest profile is made. With a guest's access token, phone is ignored: the account's linked profile is used or created with its verified mobile. Same rules as staff entry: the event must be taking registrations, the ticket type active and a place free. Phase 7: the built-in details of the event's registration form apply (400 with issues[].code required or not_collected), and answers to its custom questions (body.answers: required, not_collected, invalid_choice); a STAFF_ONLY ticket type is 404 even by code; a ticket type whose price right now is above zero (Phase 11: a scheduled price window counts) is 409 payment_required (details.price, currency, price_valid_until). Errors: 400 validation_error (e.g. headers.idempotency-key, a non-Ethiopian mobile), 404 unknown event or ticket type, 409 privacy_notice_outdated (details.current), 409 idempotency_key_reused, 409 registration_closed (details.reason, NO_PUBLIC_TICKETS when only staff-only types are active), 409 online_sales_closed (a paper-only event: online_sales false), 409 capacity_reached (details.scope), 409 payment_required, 400 ticket_type_required, 429 rate_limited (10 a minute per IP).",
         "tags": [
           "Public"
         ],
@@ -7832,7 +8450,7 @@
     "/v1/public/organizations/{organizationSlug}/events/{eventSlug}/orders": {
       "post": {
         "summary": "Phase 7 checkout: get several tickets in one order, without an account or signed in (Idempotency-Key required). 201 with the reference, total and every code; the same key and body again returns them with 200",
-        "description": "items: [{ ticket_type_code, quantity, holders? }] (public ticket types only; at most 20 tickets). Without an account buyer_mobile is required (the codes are sent there by SMS); signed in, the account's verified mobile is used and the tickets appear in My Tickets. A QUICK event's tickets are unnamed; a DETAILED event needs one holder per ticket following holder_fields. All or nothing. Errors: 400 validation_error (issues[].path names the item and holder), 404 unknown event or ticket type, 409 privacy_notice_outdated, 409 registration_closed, 409 online_sales_closed (a paper-only event: online_sales false; a retry of an earlier order still answers), 409 capacity_reached, 409 purchase_limit_reached (details.limit, held, requested), 409 paid_sales_unavailable (details.reason NO_CHECHE_PAY_KEYS, CHECHE_PAY_NOT_CONFIGURED or CURRENCY), 409 idempotency_key_reused, 429 rate_limited (shared with the registration form). Step 3b: a paid order answers 201 with status PENDING_PAYMENT, every place held (codes null) until hold_expires_at, payment.checkout_url to pay at, and order_token (keep it: it opens the order page).",
+        "description": "items: [{ ticket_type_code, quantity, holders? }] (public ticket types only; at most 20 tickets). Without an account buyer_mobile is required (the codes are sent there by SMS); signed in, the account's verified mobile is used and the tickets appear in My Tickets. A form that asks nothing (QUICK) takes no holders; otherwise one holder per ticket following the event's registration_form (built-in details and answers to custom questions: required ones for every ticket, hidden ones refused, a choice one of its options). All or nothing. Errors: 400 validation_error (issues[].path names the item and holder), 404 unknown event or ticket type, 409 privacy_notice_outdated, 409 registration_closed, 409 online_sales_closed (a paper-only event: online_sales false; a retry of an earlier order still answers), 409 capacity_reached, 409 purchase_limit_reached (details.limit, held, requested), 409 paid_sales_unavailable (details.reason NO_CHECHE_PAY_KEYS, CHECHE_PAY_NOT_CONFIGURED or CURRENCY), 409 idempotency_key_reused, 429 rate_limited (shared with the registration form). Step 3b: a paid order answers 201 with status PENDING_PAYMENT, every place held (codes null) until hold_expires_at, payment.checkout_url to pay at, and order_token (keep it: it opens the order page).",
         "tags": [
           "Public"
         ],
@@ -9639,6 +10257,597 @@
         ],
         "additionalProperties": false
       },
+      "EventRegistrationFormSaveRequest": {
+        "type": "object",
+        "properties": {
+          "form": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "STARTER",
+                      "SAVED",
+                      "BLANK"
+                    ]
+                  },
+                  "id": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "name": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "questions": {
+                "minItems": 5,
+                "maxItems": 25,
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "enum": [
+                            "name",
+                            "mobile",
+                            "email",
+                            "affiliation",
+                            "country"
+                          ]
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "BUILT_IN"
+                          ]
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "TEXT"
+                          ]
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "prompt",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "CHOICE"
+                          ]
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "options": {
+                          "minItems": 2,
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
+                            },
+                            "required": [
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "prompt",
+                        "options",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "questions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "form"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationFormCreateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "form": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "STARTER",
+                      "SAVED",
+                      "BLANK"
+                    ]
+                  },
+                  "id": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "name": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "questions": {
+                "minItems": 5,
+                "maxItems": 25,
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "enum": [
+                            "name",
+                            "mobile",
+                            "email",
+                            "affiliation",
+                            "country"
+                          ]
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "BUILT_IN"
+                          ]
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "TEXT"
+                          ]
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "prompt",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "CHOICE"
+                          ]
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "options": {
+                          "minItems": 2,
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
+                            },
+                            "required": [
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "prompt",
+                        "options",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "questions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "form"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationFormUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "form": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "STARTER",
+                      "SAVED",
+                      "BLANK"
+                    ]
+                  },
+                  "id": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "name": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "questions": {
+                "minItems": 5,
+                "maxItems": 25,
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "enum": [
+                            "name",
+                            "mobile",
+                            "email",
+                            "affiliation",
+                            "country"
+                          ]
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "BUILT_IN"
+                          ]
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "TEXT"
+                          ]
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "prompt",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "CHOICE"
+                          ]
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "options": {
+                          "minItems": 2,
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
+                            },
+                            "required": [
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "setting": {
+                          "type": "string",
+                          "enum": [
+                            "REQUIRED",
+                            "OPTIONAL",
+                            "HIDDEN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "prompt",
+                        "options",
+                        "setting"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "questions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistrationFormCopyRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegistrationFormDefaultRequest": {
+        "type": "object",
+        "properties": {
+          "form_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "form_id"
+        ],
+        "additionalProperties": false
+      },
       "TicketTypeCreateRequest": {
         "type": "object",
         "properties": {
@@ -10749,6 +11958,13 @@
                         "nullable": true,
                         "type": "string",
                         "pattern": "^[A-Z]{2}$"
+                      },
+                      "answers": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
                       }
                     },
                     "additionalProperties": false
@@ -10896,6 +12112,13 @@
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            }
           }
         },
         "additionalProperties": false
@@ -11037,6 +12260,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 40
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            }
           }
         },
         "required": [
@@ -11136,6 +12366,13 @@
                         "nullable": true,
                         "type": "string",
                         "pattern": "^[A-Z]{2}$"
+                      },
+                      "answers": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
                       }
                     },
                     "additionalProperties": false

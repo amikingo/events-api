@@ -4,6 +4,7 @@ import type { TicketTypeRow } from "../models/ticket-type.js";
 import type { PriceQuote } from "../utils/ticket-pricing.js";
 import { isZeroAmount } from "../utils/money.js";
 import type { PublicEventRow } from "../repositories/event.repository.js";
+import { effectiveForm, visibleQuestions, type FormQuestion, type RegistrationForm } from "../utils/registration-form.js";
 
 /**
  * Pure response shaping for events, shared by staff (3b) and public (3c) endpoints. No queries, no HTTP.
@@ -14,10 +15,14 @@ export type EventDisplayStatus = EventStatus | "LIVE";
 /** The cover image's public URL path (e.g. /assets/uploads/events/covers/<uuid>.png), or null. */
 export type CoverDto = { url: string } | null;
 
-export type EventDto = EventRow & {
+export type EventDto = Omit<EventRow, "registration_form"> & {
   /** LIVE for a published event while starts_at <= now < ends_at; otherwise the stored status. A cancelled event stays CANCELLED. */
   display_status: EventDisplayStatus;
   cover: CoverDto;
+  /** The attendee registration form it uses (2 December 2026): its own copy, or the one its older settings describe. */
+  registration_form: RegistrationForm;
+  /** Whether the event has its own saved copy (false: an event from before forms, or one never set up). */
+  registration_form_saved: boolean;
 };
 
 export function eventDisplayStatus(event: Pick<EventRow, "status" | "starts_at" | "ends_at">, now: Date): EventDisplayStatus {
@@ -28,7 +33,7 @@ export function eventDisplayStatus(event: Pick<EventRow, "status" | "starts_at" 
 }
 
 export function toEventDto(event: EventRow, now: Date = new Date(), cover: CoverDto = null): EventDto {
-  return { ...event, display_status: eventDisplayStatus(event, now), cover };
+  return { ...event, display_status: eventDisplayStatus(event, now), cover, registration_form: effectiveForm(event), registration_form_saved: event.registration_form !== null };
 }
 
 // --- Public (visitor) shapes, Phase 3c --------------------------------------------------------------
@@ -93,6 +98,12 @@ export type PublicEventDetail = PublicEventCard & {
   holder_fields: EventRow["holder_fields"];
   /** Phase 7: most tickets one buyer mobile may hold at this event; null means no limit. */
   purchase_limit_per_mobile: number | null;
+  /**
+   * 2 December 2026: what each ticket holder is asked, in order (visible questions only: built-in details and custom
+   * short-text or multiple-choice questions, each OPTIONAL or REQUIRED). Empty: the quick checkout, no holders. A
+   * question's `key` (and a choice's) is what the answers are sent under: `answers: { [key]: text | option key }`.
+   */
+  registration_form: { version: 1; questions: PublicFormQuestion[] };
   /** The privacy notice the registration form must show; the form sends this version back (Phase 4b). */
   privacy_notice: { version: string };
 };
@@ -101,6 +112,25 @@ export type PublicEventDetail = PublicEventCard & {
  * Phase 11: `price` and `is_free` are what a new order pays right now (a scheduled window counts); `price_valid_until`
  * is when that price changes (null: it doesn't). The price binds when checkout reserves the ticket.
  */
+/** A question as visitors see it: its key, kind, wording, whether it's required, and a choice's options. */
+export type PublicFormQuestion = {
+  key: string;
+  kind: FormQuestion["kind"];
+  prompt: string | null;
+  setting: FormQuestion["setting"];
+  options: Array<{ key: string; label: string }> | null;
+};
+
+function toPublicQuestion(question: FormQuestion): PublicFormQuestion {
+  return {
+    key: question.id,
+    kind: question.kind,
+    prompt: question.kind === "BUILT_IN" ? null : question.prompt,
+    setting: question.setting,
+    options: question.kind === "CHOICE" ? question.options.map((option) => ({ key: option.id, label: option.label })) : null,
+  };
+}
+
 export type PublicTicketTypeDto = { code: string; name: string; price: string; currency: string; is_free: boolean; price_valid_until: Date | null };
 
 export function toPublicTicketTypeDto(ticketType: TicketTypeRow, quote: PriceQuote | undefined = undefined): PublicTicketTypeDto {
@@ -178,6 +208,7 @@ export function toPublicEventDetail(
     registration_mode: event.registration_mode,
     holder_fields: event.holder_fields,
     purchase_limit_per_mobile: event.purchase_limit_per_mobile,
+    registration_form: { version: 1, questions: visibleQuestions(effectiveForm(event)).map(toPublicQuestion) },
     privacy_notice: { version: PRIVACY_NOTICE_VERSION },
   };
 }

@@ -15,6 +15,7 @@ import {
   TicketNotIssuedError,
   TicketTypeInactiveError,
   TicketTypeRequiredError,
+  ValidationAppError,
 } from "../errors/app-errors.js";
 import { toPaymentCaseDto, type PaymentCaseDto } from "../mappers/payment-case.mapper.js";
 import type { PaymentCaseRow } from "../models/payment-case.js";
@@ -42,9 +43,11 @@ import { submissionKeyRepository } from "../repositories/submission-key.reposito
 import { ticketAdmissionRepository } from "../repositories/ticket-admission.repository.js";
 import { ticketOrderRepository } from "../repositories/ticket-order.repository.js";
 import { ticketTypeRepository } from "../repositories/ticket-type.repository.js";
+import { holderFieldIssues } from "../utils/holder-fields.js";
 import { normalizeEthiopianMobile } from "../utils/mobile.js";
 import { isZeroAmount } from "../utils/money.js";
 import { buildPagination } from "../utils/pagination.js";
+import { answerIssues, collectsAttendees, derivedSettings, effectiveForm, snapshotAnswers, ticketLabel, type AnswerInput } from "../utils/registration-form.js";
 import { guestListCsv } from "../utils/guest-csv.js";
 import { requestHash } from "../utils/request-hash.js";
 import type { PersonInput } from "../validators/person.js";
@@ -88,6 +91,8 @@ export type RegisterInput = {
   actorId: string | null;
   /** Privacy-notice evidence from the public form; a staff entry has none. */
   evidence?: { privacyNoticeVersion: string; shownAt: Date } | undefined;
+  /** Answers to the event's custom questions (2 December 2026), checked against its registration form. */
+  answers?: AnswerInput | undefined;
 };
 
 /** CREATED and REACTIVATED took a place; UNCHANGED found the same confirmed registration (a harmless repeat). */
@@ -285,6 +290,17 @@ async function registerInTransaction(input: RegisterInput, transaction: Transact
   if (source === "PUBLIC" && !event.online_sales) throw new OnlineSalesClosedError();
   await ticketing.releaseExpiredHolds(event, now, transaction);
   const ticketType = await lockTicketType(input, transaction);
+  // 2 December 2026: the event's registration form, before anything is written (a refusal takes no place). Staff
+  // entering a new guest follow the built-in settings as the public form does (its mobile is the buyer's, so the
+  // mobile setting doesn't apply); everyone follows the custom questions' rules.
+  const form = effectiveForm(event);
+  const formIssues = [
+    ...(source === "STAFF" && "person" in input.guest && collectsAttendees(form)
+      ? holderFieldIssues(derivedSettings(form).holder_fields, input.guest.person, "body.person", ["mobile"])
+      : []),
+    ...answerIssues(form, input.answers, "body.answers", ticketLabel(1, ticketType.name)),
+  ];
+  if (formIssues.length > 0) throw new ValidationAppError("Request validation failed", { issues: formIssues });
   const person = await resolvePerson(input, transaction);
 
   const existing = await registrationRepository.findByEventAndPerson(organizationId, eventId, person.id, { transaction, lock: true });
@@ -328,6 +344,8 @@ async function registerInTransaction(input: RegisterInput, transaction: Transact
           registered_by: registeredBy,
           registered_at: now,
           cancelled_at: null,
+          // New answers replace the earlier ones; without any, the ticket keeps what was answered before.
+          ...(input.answers === undefined ? {} : { form_answers: snapshotAnswers(form, input.answers) }),
           updated_by: actorId,
         },
         { transaction },
@@ -373,6 +391,7 @@ async function registerInTransaction(input: RegisterInput, transaction: Transact
         consent_purpose: null,
         consent_version: null,
         consented_at: null,
+        form_answers: snapshotAnswers(form, input.answers),
         created_by: actorId,
         updated_by: actorId,
       },
@@ -461,7 +480,7 @@ async function registerGuest(
 ): Promise<{ registration: RegistrationDto; outcome: SubmissionOutcome }> {
   return runTransaction(async (transaction) => {
     const guest: RegistrationGuest = input.person_id !== undefined ? { personId: input.person_id } : { person: input.person as PersonInput };
-    const registerInput: RegisterInput = { organizationId, eventId, ticketTypeId: input.ticket_type_id, guest, source: "STAFF", actorId };
+    const registerInput: RegisterInput = { organizationId, eventId, ticketTypeId: input.ticket_type_id, guest, source: "STAFF", actorId, answers: input.answers };
     const { registration, outcome } =
       idempotencyKey === undefined
         ? await registerInTransaction(registerInput, transaction)

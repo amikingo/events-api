@@ -2,7 +2,6 @@ import type { Transaction } from "sequelize";
 import { paymentConfig } from "../config/payment.js";
 import { IdempotencyKeyReusedError, NotFoundError, OnlineSalesClosedError, PaidSalesUnavailableError, TicketTypeInactiveError, ValidationAppError } from "../errors/app-errors.js";
 import { toOrderDto, toOrderSummaryDto, type OrderDto, type OrderSummaryDto } from "../mappers/order.mapper.js";
-import type { EventRow } from "../models/event.js";
 import type { OrderPaymentRow } from "../models/order-payment.js";
 import type { RegistrationRow } from "../models/registration.js";
 import type { SubmissionScope } from "../models/submission-key.js";
@@ -17,6 +16,17 @@ import { submissionKeyRepository } from "../repositories/submission-key.reposito
 import { ticketOrderRepository } from "../repositories/ticket-order.repository.js";
 import { ticketTypeRepository } from "../repositories/ticket-type.repository.js";
 import { holderFieldIssues, isEmptyHolder, type HolderDetails, type HolderFieldIssue } from "../utils/holder-fields.js";
+import {
+  answerIssues,
+  collectsAttendees,
+  derivedSettings,
+  effectiveForm,
+  snapshotAnswers,
+  ticketLabel,
+  type AnswerInput,
+  type AnswerIssue,
+  type RegistrationForm,
+} from "../utils/registration-form.js";
 import { isZeroAmount, multiplyAmount, sumAmounts } from "../utils/money.js";
 import { buildPagination } from "../utils/pagination.js";
 import { requestHash } from "../utils/request-hash.js";
@@ -47,8 +57,8 @@ export type CheckoutItem = {
   ticketTypeId?: string | undefined;
   ticketTypeCode?: string | undefined;
   quantity: number;
-  /** A DETAILED event's holders, one per ticket (the validated request fields). */
-  holders?: HolderDetails[] | undefined;
+  /** One holder per ticket when the event's form asks anything (the validated request fields, custom answers included). */
+  holders?: Array<HolderDetails & { answers?: AnswerInput | undefined }> | undefined;
 };
 
 export type CheckoutInput = {
@@ -105,20 +115,33 @@ async function lockTicketTypes(input: CheckoutInput, transaction: Transaction): 
   });
 }
 
-/** One holder per ticket for DETAILED events, each following the event's holder fields; none for QUICK events. */
-function assertHolders(event: EventRow, resolved: ResolvedItem[]): void {
-  const issues: Array<HolderFieldIssue | { path: string; message: string; code: "holders_count" }> = [];
-  for (const { item, index } of resolved) {
+/**
+ * The event's registration form, per ticket holder (2 December 2026). A form that asks nothing (a QUICK event) takes no
+ * holders. Otherwise one holder per ticket: the built-in details follow their settings (holderFieldIssues) and the
+ * custom answers theirs (answerIssues: required, hidden or unknown, unlisted choice), each issue naming the ticket
+ * ("Ticket 2 (VIP)") and the question. Pure: it runs before anything is written, so a failure takes no place.
+ */
+function assertHolders(form: RegistrationForm, resolved: ResolvedItem[]): void {
+  const issues: Array<HolderFieldIssue | AnswerIssue | { path: string; message: string; code: "holders_count" }> = [];
+  const { holder_fields } = derivedSettings(form);
+  let position = 0;
+  for (const { item, index, ticketType } of resolved) {
     const path = `body.items.${index}.holders`;
-    if (event.registration_mode === "QUICK") {
+    if (!collectsAttendees(form)) {
       if (item.holders !== undefined) issues.push({ path, message: "This event doesn't collect ticket holders' details", code: "not_collected" });
+      position += item.quantity;
       continue;
     }
     if (item.holders === undefined || item.holders.length !== item.quantity) {
       issues.push({ path, message: `Send one holder for each of the ${item.quantity} tickets`, code: "holders_count" });
+      position += item.quantity;
       continue;
     }
-    item.holders.forEach((holder, holderIndex) => issues.push(...holderFieldIssues(event.holder_fields, holder, `${path}.${holderIndex}`)));
+    item.holders.forEach((holder, holderIndex) => {
+      position += 1;
+      issues.push(...holderFieldIssues(holder_fields, holder, `${path}.${holderIndex}`));
+      issues.push(...answerIssues(form, holder.answers, `${path}.${holderIndex}.answers`, ticketLabel(position, ticketType.name)));
+    });
   }
   if (issues.length > 0) throw new ValidationAppError("Request validation failed", { issues });
 }
@@ -175,7 +198,8 @@ async function checkoutInTransaction(input: CheckoutInput, transaction: Transact
       issues: [{ path: "body.items", message: `At most ${MAX_TICKETS_PER_ORDER} tickets per order`, code: "too_many_tickets" }],
     });
   }
-  assertHolders(event, resolved);
+  const form = effectiveForm(event);
+  assertHolders(form, resolved);
   const { total, currency } = priceOrder(resolved);
   const paid = !isZeroAmount(total);
   if (paid) await assertPaidSales(input, currency, transaction);
@@ -207,7 +231,7 @@ async function checkoutInTransaction(input: CheckoutInput, transaction: Transact
     for (let unit = 0; unit < item.quantity; unit += 1) {
       const holder = item.holders?.[unit];
       const person =
-        event.registration_mode === "DETAILED" && holder && !isEmptyHolder(holder)
+        collectsAttendees(form) && holder && !isEmptyHolder(holder)
           ? await personRepository.create(
               {
                 organization_id: organizationId,
@@ -235,6 +259,8 @@ async function checkoutInTransaction(input: CheckoutInput, transaction: Transact
             ticket_type_id: ticketType.id,
             price_amount: unitPrice,
             currency: ticketType.currency,
+            // The custom answers with the questions' wording now; a paid order keeps them through payment.
+            form_answers: snapshotAnswers(form, holder?.answers),
             // A paid order's places are held without codes until the payment is verified.
             status: paid ? "HELD" : "CONFIRMED",
             source,

@@ -607,3 +607,17 @@ export class WebsiteKeyExistsError extends AppError {
     super(message, { statusCode: 409, code: "website_key_exists", details, cause: options?.cause });
   }
 }
+
+/** Attendee registration forms (2 December 2026): an organizer's saved forms have distinct names (ignoring case). */
+export class FormNameTakenError extends AppError {
+  constructor(message = "You already have a registration form with this name. Choose another name", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "form_name_taken", details, cause: options?.cause });
+  }
+}
+
+/** Once an event has its own registration form, the form is where its attendee questions are set. */
+export class UseRegistrationFormError extends AppError {
+  constructor(message = "This event has its own registration form: change the questions there", details?: unknown, options?: ErrorOptions) {
+    super(message, { statusCode: 409, code: "use_registration_form", details, cause: options?.cause });
+  }
+}

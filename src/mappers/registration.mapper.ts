@@ -39,6 +39,11 @@ export type RegistrationDto = {
   /** Phase 8: when the ticket was admitted at the door and by which staff member; null until then. */
   checked_in_at: Date | null;
   checked_in_by: string | null;
+  /**
+   * Answers to the event's custom questions (2 December 2026), each with the question's wording and, for a choice, the
+   * chosen option as they were when the guest answered. Staff only: never in public responses. Empty when none.
+   */
+  answers: Array<{ question_id: string; kind: "TEXT" | "CHOICE"; prompt: string; value: string; option_id: string | null }>;
   created_at: Date;
   updated_at: Date;
 };
@@ -76,6 +81,7 @@ export function toRegistrationDto(row: RegistrationWithDetails, confirmation: Co
     confirmation,
     checked_in_at: row.admission?.admitted_at ?? null,
     checked_in_by: row.admission?.admitted_by ?? null,
+    answers: row.form_answers ?? [],
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

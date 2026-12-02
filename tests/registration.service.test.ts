@@ -1022,3 +1022,32 @@ test("a paper-only event closes the public form, before anything is written; sta
   assert.equal(result.outcome, "CREATED");
   assert.equal(staff.create.mock.callCount(), 1);
 });
+
+// --- Attendee registration forms (2 December 2026) ---------------------------------------------------------------
+
+test("forms: a single staff registration follows the event's custom questions: a missing required session is refused before any profile or place; answers are kept", async () => {
+  const session = "c0000000-0000-4000-8000-000000000020";
+  const morning = "c0000000-0000-4000-8000-000000000021";
+  const form = {
+    version: 1 as const,
+    source: { kind: "BLANK" as const, id: null, name: null },
+    questions: [
+      { id: "name" as const, kind: "BUILT_IN" as const, setting: "OPTIONAL" as const },
+      { id: "mobile" as const, kind: "BUILT_IN" as const, setting: "OPTIONAL" as const },
+      { id: "email" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+      { id: "affiliation" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+      { id: "country" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+      { id: session, kind: "CHOICE" as const, prompt: "Which session will you attend?", options: [{ id: morning, label: "Morning" }, { id: "c0000000-0000-4000-8000-000000000022", label: "Afternoon" }], setting: "REQUIRED" as const },
+    ],
+  };
+  const event = eventRow({ ...PUBLISHED, capacity: 100, registration_form: form, registration_mode: "DETAILED" });
+  let calls = arrange({ event });
+  const error = await registrationService.registerGuest(IDS.orgA, IDS.event, { person: NEW_GUEST }, IDS.user).catch((caught: unknown) => caught);
+  assert.deepEqual([issueOf(error)?.path, issueOf(error)?.code], [`body.answers.${session}`, "required"]);
+  assert.deepEqual([calls.createPerson.mock.callCount(), calls.create.mock.callCount(), calls.createOrder.mock.callCount()], [0, 0, 0]);
+  resetTransaction();
+
+  calls = arrange({ event });
+  await registrationService.registerGuest(IDS.orgA, IDS.event, { person: NEW_GUEST, answers: { [session]: morning } }, IDS.user);
+  assert.deepEqual(calls.create.mock.calls[0]?.arguments[0].form_answers, [{ question_id: session, kind: "CHOICE", prompt: "Which session will you attend?", value: "Morning", option_id: morning }]);
+});

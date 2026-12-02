@@ -870,3 +870,36 @@ name would be. It used to say "Unnamed ticket". This was the project owner's cho
   name.
 
 The settings wording "Quick: tickets can be unnamed" stays, since it describes the setting.
+
+### Attendee registration forms and category presets (2 December 2026)
+
+**Step 1 (API): built; waiting on `npm run openapi` and `npm run check`, then you apply 4 migrations and run
+`TEST_DATABASE=1 npm test` (rows 123–128).** The migrations:
+- `20261217000000-add-event-registration-form`
+- `20261217000001-add-registration-form-answers`
+- `20261217000002-create-registration-form`
+- `20261217000003-create-registration-form-default`
+
+**Step 2 (website)** follows once step 1 is committed.
+
+**What it covers:**
+- **One form per event** for all ticket types: the five built-in details and up to 20 custom questions (short text or
+  multiple choice), in order, each hidden, optional or required.
+- **Events saved before forms** keep their behaviour.
+- **Saving a form** keeps `holder_fields` and `registration_mode` in step.
+- **Saved forms and category defaults:** organizers save their own forms, with one default per category. The
+  suggestion order is the organizer's default, then the platform starter (Festival: no questions; Conference: name and
+  affiliation), else none.
+- **Copies:** applying copies the form into the event, so later edits to saved forms or defaults never change it.
+- **Enforcement:** the same server rules for public and staff checkout, single registrations, and free and paid
+  orders.
+  - **Answers** are kept on the ticket with the wording they were given with.
+  - **Refusals** name the ticket and question, and take no seat.
+  - **Retries and payment completion** never ask for a changed form.
+- **Printed batches:** a required question, built-in or custom, blocks anonymous batches.
+- **Who sees answers:** staff, in the guest list and order detail. Never in public responses.
+- **Tenant safety:** another organizer's form id is 404 everywhere.
+
+**My assumption:** "Selam's starter" in the handoff is read as the platform's built-in starter.
+
+Details in `docs/events.md` and `docs/registrations.md` (2 December 2026 sections).

@@ -38,6 +38,7 @@ const attributes = [
   "batch_id",
   "price_amount",
   "currency",
+  "form_answers",
   "created_at",
   "updated_at",
   "created_by",
@@ -52,7 +53,7 @@ const ADMISSION_SUMMARY = ["admitted_at", "admitted_by"] as const satisfies read
 const BATCH_SUMMARY = ["id", "number"] as const satisfies readonly (keyof TicketBatchRow)[];
 
 export type RegistrationUpdateValues = Partial<
-  Pick<RegistrationRow, "ticket_type_id" | "status" | "source" | "registered_by" | "registered_at" | "cancelled_at" | "updated_by">
+  Pick<RegistrationRow, "ticket_type_id" | "status" | "source" | "registered_by" | "registered_at" | "cancelled_at" | "form_answers" | "updated_by">
 >;
 
 /**

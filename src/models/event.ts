@@ -1,6 +1,7 @@
 import { DataTypes, Model, type CreationOptional, type InferAttributes, type InferCreationAttributes } from "sequelize";
 import { sequelize } from "../db.js";
 import { DEFAULT_HOLDER_FIELDS } from "../utils/holder-fields.js";
+import type { RegistrationForm } from "../utils/registration-form.js";
 
 export const EVENT_STATUSES = ["DRAFT", "PUBLISHED", "CLOSED", "CANCELLED"] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
@@ -44,6 +45,8 @@ export class AppEvent extends Model<InferAttributes<AppEvent>, InferCreationAttr
   declare category: string | null;
   declare registration_mode: CreationOptional<RegistrationMode>;
   declare holder_fields: CreationOptional<HolderFields>;
+  /** The event's own copy of its attendee registration form; null for events saved before forms (they keep the two above). */
+  declare registration_form: CreationOptional<RegistrationForm | null>;
   /** Most tickets one buyer mobile may hold at this event, across every order; null means no limit. */
   declare purchase_limit_per_mobile: number | null;
   /** Paper-only events: false closes new public checkout; staff orders and printed batches still work. */
@@ -87,6 +90,7 @@ AppEvent.init(
     category: { type: DataTypes.STRING(80), allowNull: true },
     registration_mode: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "DETAILED" },
     holder_fields: { type: DataTypes.JSONB, allowNull: false, defaultValue: DEFAULT_HOLDER_FIELDS },
+    registration_form: { type: DataTypes.JSONB, allowNull: true },
     purchase_limit_per_mobile: { type: DataTypes.INTEGER, allowNull: true },
     online_sales: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     published_at: { type: DataTypes.DATE, allowNull: true },

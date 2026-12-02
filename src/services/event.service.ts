@@ -5,6 +5,7 @@ import {
   ConflictError,
   EventNotPublishableError,
   InvalidEventStateError,
+  UseRegistrationFormError,
   ValidationAppError,
 } from "../errors/app-errors.js";
 import { toEventDto, type EventDto } from "../mappers/event.mapper.js";
@@ -256,6 +257,10 @@ async function updateEvent(organizationId: string, eventId: string, input: Event
     }
 
     const patch = pickDefined(input, EDITABLE_FIELDS);
+    // 2 December 2026: an event with its own registration form sets its attendee questions there, never through these.
+    if (current.registration_form !== null && (patch.registration_mode !== undefined || patch.holder_fields !== undefined)) {
+      throw new UseRegistrationFormError(undefined, { fields: ["registration_mode", "holder_fields"].filter((field) => field in patch) });
+    }
     if (patch.slug !== undefined && patch.slug !== current.slug) {
       if (current.status !== "DRAFT") {
         throw new InvalidEventStateError("The slug stays the same after the event is first published, so shared links keep working", {

@@ -129,6 +129,7 @@ export function eventRow(overrides: Partial<EventRow> = {}): EventRow {
     category: null,
     registration_mode: "DETAILED",
     holder_fields: { name: "REQUIRED", mobile: "REQUIRED", email: "OPTIONAL", affiliation: "OPTIONAL", country: "OPTIONAL" },
+    registration_form: null,
     purchase_limit_per_mobile: null,
     online_sales: true,
     published_at: null,
@@ -198,6 +199,7 @@ export function registrationRow(overrides: Partial<RegistrationRow> = {}): Regis
     consent_purpose: null,
     consent_version: null,
     consented_at: null,
+    form_answers: null,
     ...audit,
     ...overrides,
   };

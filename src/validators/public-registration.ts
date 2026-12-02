@@ -3,6 +3,7 @@ import type { RequestContract } from "../middleware/validate.js";
 import { mobileSchema } from "./auth.js";
 import { codeSchema, contactEmailSchema, countryCodeSchema, idempotencyKeySchema, nullableText } from "./common.js";
 import { publicEventParamsSchema } from "./public-event.js";
+import { answersSchema } from "./registration-form.js";
 
 /**
  * The public registration form. Both names are required. Without an account, an Ethiopian mobile is required too
@@ -20,6 +21,8 @@ export const publicRegistrationSchema = z.strictObject({
   country: countryCodeSchema.nullable().optional(),
   ticket_type_code: codeSchema.optional(),
   privacy_notice_version: z.string().trim().min(1).max(40),
+  /** Answers to the event's custom questions (2 December 2026): question id → text, or the chosen option's id. */
+  answers: answersSchema,
 });
 
 /** Required: the same key with the same form returns the original registration instead of a second one. */

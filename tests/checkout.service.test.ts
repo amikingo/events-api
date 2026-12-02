@@ -433,3 +433,102 @@ test("a paper-only event takes no new online order, before anything is written; 
   await checkoutService.checkoutInTransaction(quick([{ ticketTypeId: GA.id, quantity: 1 }], { source: "STAFF", actorId: IDS.user }), FAKE_TX);
   assert.equal(calls.createTicket.mock.callCount(), 1);
 });
+
+// --- Attendee registration forms (2 December 2026) ---------------------------------------------------------------
+
+const SESSION = "c0000000-0000-4000-8000-000000000010";
+const MORNING = "c0000000-0000-4000-8000-000000000011";
+const AFTERNOON = "c0000000-0000-4000-8000-000000000012";
+const JOB = "c0000000-0000-4000-8000-000000000013";
+const DIET = "c0000000-0000-4000-8000-000000000014";
+
+/** A conference: name and affiliation required, job title optional, a required session choice, mobile hidden, diet hidden. */
+const CONFERENCE = {
+  version: 1 as const,
+  source: { kind: "BLANK" as const, id: null, name: null },
+  questions: [
+    { id: "name" as const, kind: "BUILT_IN" as const, setting: "REQUIRED" as const },
+    { id: "affiliation" as const, kind: "BUILT_IN" as const, setting: "REQUIRED" as const },
+    { id: JOB, kind: "TEXT" as const, prompt: "Job title", setting: "OPTIONAL" as const },
+    { id: SESSION, kind: "CHOICE" as const, prompt: "Which session will you attend?", options: [{ id: MORNING, label: "Morning" }, { id: AFTERNOON, label: "Afternoon" }], setting: "REQUIRED" as const },
+    { id: "mobile" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+    { id: "email" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+    { id: "country" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+    { id: DIET, kind: "TEXT" as const, prompt: "Dietary needs", setting: "HIDDEN" as const },
+  ],
+};
+const conferenceEvent = () =>
+  eventRow({
+    ...PUBLISHED,
+    registration_mode: "DETAILED",
+    holder_fields: { name: "REQUIRED", mobile: "HIDDEN", email: "HIDDEN", affiliation: "REQUIRED", country: "HIDDEN" },
+    registration_form: CONFERENCE,
+  });
+const attendee = (first: string, session: string | undefined, extra: Record<string, string> = {}) => ({
+  first_name: first,
+  last_name: "Tesfaye",
+  affiliation_name: "Addis Ababa University",
+  answers: { ...(session === undefined ? {} : { [SESSION]: session }), ...extra },
+});
+
+test("forms: a festival form asks nothing, so Hana's three tickets (VIP included) go through the quick checkout: buyer once, no holders, no answers", async () => {
+  const festival = { ...CONFERENCE, questions: CONFERENCE.questions.map((question) => ({ ...question, setting: "HIDDEN" as const })) };
+  const calls = arrange({ event: eventRow({ ...PUBLISHED, registration_mode: "QUICK", registration_form: festival }) });
+  const { tickets } = await checkoutService.checkoutInTransaction(
+    quick([
+      { ticketTypeCode: "GA", quantity: 2 },
+      { ticketTypeCode: "VIP", quantity: 1 },
+    ]),
+    FAKE_TX,
+  );
+  assert.equal(tickets.length, 3);
+  assert.equal(calls.createPerson.mock.callCount(), 0, "no attendee questions: unnamed tickets");
+  assert.deepEqual(calls.createTicket.mock.calls.map((call) => call.arguments[0].form_answers), [null, null, null]);
+  await assert.rejects(checkoutService.checkoutInTransaction(quick([{ ticketTypeCode: "GA", quantity: 1, holders: [{ first_name: "Hana" }] }]), FAKE_TX), ValidationAppError, "a form that asks nothing takes no holders");
+});
+
+test("forms: a conference asks three sets of answers for three tickets; the optional job title may be left out; answers are kept with the wording", async () => {
+  const calls = arrange({ event: conferenceEvent() });
+  await checkoutService.checkoutInTransaction(
+    quick([{ ticketTypeCode: "GA", quantity: 3, holders: [attendee("Hana", MORNING, { [JOB]: "Lecturer" }), attendee("Sara", AFTERNOON), attendee("Abel", MORNING)] }]),
+    FAKE_TX,
+  );
+  assert.equal(calls.createPerson.mock.callCount(), 3, "each holder's name and affiliation on their profile");
+  const answers = calls.createTicket.mock.calls.map((call) => call.arguments[0].form_answers);
+  assert.deepEqual(answers[0], [
+    { question_id: JOB, kind: "TEXT", prompt: "Job title", value: "Lecturer", option_id: null },
+    { question_id: SESSION, kind: "CHOICE", prompt: "Which session will you attend?", value: "Morning", option_id: MORNING },
+  ]);
+  assert.deepEqual(answers[1], [{ question_id: SESSION, kind: "CHOICE", prompt: "Which session will you attend?", value: "Afternoon", option_id: AFTERNOON }]);
+});
+
+test("forms: the second attendee's missing session, an unlisted choice, or a hidden question answered is refused by ticket and question, before any place is taken", async () => {
+  const cases: Array<[ReturnType<typeof attendee>[], string, string]> = [
+    [[attendee("Hana", MORNING), attendee("Sara", undefined), attendee("Abel", MORNING)], `body.items.0.holders.1.answers.${SESSION}`, "required"],
+    [[attendee("Hana", MORNING), attendee("Sara", "c0000000-0000-4000-8000-000000000099"), attendee("Abel", MORNING)], `body.items.0.holders.1.answers.${SESSION}`, "invalid_choice"],
+    [[attendee("Hana", MORNING), attendee("Sara", MORNING, { [DIET]: "Vegan" }), attendee("Abel", MORNING)], `body.items.0.holders.1.answers.${DIET}`, "not_collected"],
+  ];
+  for (const [holders, path, code] of cases) {
+    const calls = arrange({ event: conferenceEvent() });
+    const error = await checkoutService.checkoutInTransaction(quick([{ ticketTypeCode: "GA", quantity: 3, holders }]), FAKE_TX).catch((caught: unknown) => caught);
+    assert.ok(error instanceof ValidationAppError, code);
+    assert.deepEqual(issuesOf(error), [[path, code]]);
+    const message = (error as { details: { issues: Array<{ message: string }> } }).details.issues[0]?.message ?? "";
+    assert.match(message, /^Ticket 2 \(General Admission\)/, "the message names the ticket");
+    assert.equal(calls.createOrder.mock.callCount(), 0, "nothing written: no seat taken");
+    assert.equal(calls.countEvent.mock.callCount(), 0, "refused before the capacity check");
+    mock.restoreAll();
+    mock.method(transactionManager, "run", async (work: (tx: Transaction) => Promise<unknown>) => work(FAKE_TX));
+  }
+});
+
+test("forms: staff checkout follows the same rules (a missing session is refused for staff too)", async () => {
+  arrange({ event: conferenceEvent() });
+  await assert.rejects(
+    checkoutService.checkoutInTransaction(
+      quick([{ ticketTypeId: GA.id, quantity: 1, holders: [attendee("Hana", undefined)] }], { source: "STAFF", actorId: IDS.user }),
+      FAKE_TX,
+    ),
+    (error: unknown) => error instanceof ValidationAppError && JSON.stringify(issuesOf(error)) === JSON.stringify([[`body.items.0.holders.0.answers.${SESSION}`, "required"]]),
+  );
+});

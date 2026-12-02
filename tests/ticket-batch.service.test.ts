@@ -262,6 +262,34 @@ test("anonymous batches need every attendee detail to be optional: QUICK, or DET
   assert.equal((await ticketBatchService.issue(issueInput())).outcome, "CREATED", "a festival with optional names can print blank tickets");
 });
 
+test("2 December 2026: a required custom question alone blocks anonymous batches; with every question optional or hidden they print", async () => {
+  const session = "c0000000-0000-4000-8000-000000000001";
+  const form = (setting: "REQUIRED" | "OPTIONAL" | "HIDDEN") => ({
+    version: 1 as const,
+    source: { kind: "BLANK" as const, id: null, name: null },
+    questions: [
+      { id: "name" as const, kind: "BUILT_IN" as const, setting: "OPTIONAL" as const },
+      { id: "mobile" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+      { id: "email" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+      { id: "affiliation" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+      { id: "country" as const, kind: "BUILT_IN" as const, setting: "HIDDEN" as const },
+      { id: session, kind: "CHOICE" as const, prompt: "Which session will you attend?", options: [{ id: "c0000000-0000-4000-8000-000000000002", label: "Morning" }, { id: "c0000000-0000-4000-8000-000000000003", label: "Afternoon" }], setting },
+    ],
+  });
+  arrange({ event: { registration_mode: "DETAILED", registration_form: form("REQUIRED") } });
+  await assert.rejects(ticketBatchService.issue(issueInput()), (error: unknown) => {
+    const details = (error as HolderDetailsRequiredError).details as { required: string[]; questions: Array<{ label: string }> };
+    return error instanceof HolderDetailsRequiredError && details.required.join() === session && details.questions[0]?.label === "Which session will you attend?";
+  });
+  mock.restoreAll();
+
+  for (const setting of ["OPTIONAL", "HIDDEN"] as const) {
+    arrange({ event: { registration_mode: "DETAILED", registration_form: form(setting) } });
+    assert.equal((await ticketBatchService.issue(issueInput())).outcome, "CREATED", setting);
+    mock.restoreAll();
+  }
+});
+
 test("DRAFT and PUBLISHED events can print (the online sales window doesn't matter); CLOSED, CANCELLED, ended events and inactive ticket types can't", async () => {
   for (const event of [{ status: "DRAFT" as const }, { registration_closes_at: new Date(Date.now() - 1000) }, { online_sales: false }]) {
     arrange({ event });

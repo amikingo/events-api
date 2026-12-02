@@ -9,6 +9,7 @@ import {
 import { sequelize } from "../db.js";
 import type { Person } from "./person.js";
 import type { TicketType } from "./ticket-type.js";
+import type { FormAnswer } from "../utils/registration-form.js";
 
 /** Phase 7 step 3: HELD (a place held while its order is paid; no code yet) and RELEASED (the hold ended unpaid). */
 export const REGISTRATION_STATUSES = ["CONFIRMED", "CANCELLED", "HELD", "RELEASED"] as const;
@@ -50,6 +51,8 @@ export class Registration extends Model<InferAttributes<Registration>, InferCrea
   /** NUMERIC(12,2) as a string: the ticket's price at checkout. */
   declare price_amount: CreationOptional<string>;
   declare currency: string;
+  /** Answers to the event's custom questions, with the wording then (2 December 2026); null when none. */
+  declare form_answers: CreationOptional<FormAnswer[] | null>;
   declare created_at: CreationOptional<Date>;
   declare updated_at: CreationOptional<Date>;
   declare created_by: string | null;
@@ -83,6 +86,7 @@ Registration.init(
     consented_at: { type: DataTypes.DATE, allowNull: true },
     price_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: "0.00" },
     currency: { type: DataTypes.STRING(3), allowNull: false },
+    form_answers: { type: DataTypes.JSONB, allowNull: true },
     created_at: DataTypes.DATE,
     updated_at: DataTypes.DATE,
     created_by: { type: DataTypes.UUID, allowNull: true },
