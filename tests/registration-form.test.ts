@@ -22,6 +22,7 @@ import {
   legacyForm,
   requiredQuestions,
   snapshotAnswers,
+  STARTERS,
   starterFor,
   visibleQuestions,
   type RegistrationForm,
@@ -124,6 +125,28 @@ test("required questions (built-in and custom) are what block anonymous batches;
   assert.equal(visibleQuestions(starterFor("festival")!.form).length, 0, "a festival asks no attendee questions");
   assert.deepEqual(requiredQuestions(starterFor("conference")!.form).map((question) => question.id), ["name", "affiliation"]);
   assert.equal(starterFor("wedding"), null);
+});
+
+test("the 10 preset categories, in chip order, each find their own starter by name; every starter is a valid form", () => {
+  assert.deepEqual(
+    STARTERS.map((entry) => entry.name),
+    ["Conference", "Workshop or training", "Seminar or talk", "Exhibition or expo", "Festival", "Concert or music", "Party or nightlife", "Sports", "Charity or fundraiser", "Community or faith"],
+  );
+  for (const entry of STARTERS) {
+    assert.equal(starterFor(categoryKey(entry.name))?.name, entry.name, `${entry.name} finds its own starter`);
+    assert.ok(formInputSchema.safeParse({ questions: entry.form.questions, source: entry.form.source }).success, `${entry.name} is a valid form`);
+    assert.deepEqual(entry.form.source, { kind: "STARTER", id: entry.key, name: entry.name });
+  }
+  const ids = STARTERS.flatMap((entry) => entry.form.questions.filter((question) => question.kind !== "BUILT_IN").map((question) => question.id));
+  assert.equal(new Set(ids).size, ids.length, "each starter question has its own id");
+
+  const shown = (key: string) => visibleQuestions(starterFor(key)!.form).map((question) => `${question.kind === "BUILT_IN" ? question.id : question.prompt}:${question.setting}`);
+  assert.deepEqual(shown("conference"), ["name:REQUIRED", "affiliation:REQUIRED", "email:OPTIONAL", "Job title:OPTIONAL", "Dietary needs:OPTIONAL", "How did you hear about it?:OPTIONAL"]);
+  assert.deepEqual(shown("sports"), ["name:REQUIRED", "mobile:OPTIONAL", "T-shirt size:OPTIONAL", "Emergency contact (name and phone):OPTIONAL"]);
+  for (const quick of ["festival", "concert-or-music", "party-or-nightlife"]) assert.deepEqual(shown(quick), [], `${quick}: the quick checkout`);
+  assert.equal(starterFor(categoryKey("Book launch")), null, "a custom category has no starter: it starts blank");
+  const sizes = starterFor("sports")!.form.questions.find((question) => question.kind === "CHOICE");
+  assert.deepEqual(sizes?.kind === "CHOICE" && sizes.options.map((option) => option.label), ["S", "M", "L", "XL", "XXL"]);
 });
 
 // --- The request shape ---------------------------------------------------------------------------------------------

@@ -164,23 +164,75 @@ export function categoryKey(category: string | null | undefined): string | null 
   return key === "" ? null : key;
 }
 
+/** A starter's question ids are fixed (applying copies them into the event, so one event's edits never reach another). */
+const sid = (n: number) => `f0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const text = (n: number, prompt: string, setting: QuestionSetting = "OPTIONAL"): TextQuestion => ({ id: sid(n), kind: "TEXT", prompt, setting });
+const choice = (n: number, prompt: string, labels: string[], setting: QuestionSetting = "OPTIONAL"): ChoiceQuestion => ({
+  id: sid(n),
+  kind: "CHOICE",
+  prompt,
+  options: labels.map((label, index) => ({ id: sid(n * 100 + index + 1), label })),
+  setting,
+});
+/** The five built-ins (each listed once; the ones not named are hidden), with the shown ones first in `order`. */
+function details(settings: Partial<HolderFields>, order: HolderFieldKey[] = []): BuiltInQuestion[] {
+  const rest = BUILT_IN_KEYS.filter((key) => !order.includes(key));
+  return [...order, ...rest].map((id) => ({ id, kind: "BUILT_IN", setting: settings[id] ?? "HIDDEN" }));
+}
+const HEARD_ABOUT = ["Social media", "Friend or colleague", "Email or SMS from the organizer", "Other"];
+
+/** The starter for a category: its questions, in order, tagged as a starter. */
+function starter(key: string, name: string, questions: FormQuestion[]): { key: string; name: string; form: RegistrationForm } {
+  // The built-ins shown first, then the event's own questions, then the hidden built-ins.
+  const shown = questions.filter((question) => question.kind !== "BUILT_IN" || question.setting !== "HIDDEN");
+  const hidden = questions.filter((question) => question.kind === "BUILT_IN" && question.setting === "HIDDEN");
+  return { key, name, form: { version: 1, source: { kind: "STARTER", id: key, name }, questions: [...shown, ...hidden] } };
+}
+
 /**
- * The platform's starting examples, offered when an organizer has no default of their own for the category. Read only:
- * applying one copies it into the event; editing it means saving it as the organizer's own form.
- * - Festival: no attendee questions (buyer contact once, quick checkout).
- * - Conference: each attendee's name and organization or affiliation.
+ * The preset event categories (2 December 2026), in the order the event editor shows them as chips, each with a starter
+ * form of what events of that kind commonly ask. The category saved on the event is the name; its key is how a
+ * category finds its starter (and the organizer's own default, which wins over it). Read only here: applying one copies
+ * it into the event, where every question can be edited, hidden, required, moved or removed. Required questions are
+ * kept few, so checkout stays quick (a required name also means blank paper tickets can't be printed). Any other
+ * category is the organizer's own ("Custom" in the editor): no starter, so it starts with a blank form.
  */
 export const STARTERS: ReadonlyArray<{ key: string; name: string; form: RegistrationForm }> = [
-  { key: "festival", name: "Festival", form: { version: 1, source: { kind: "STARTER", id: "festival", name: "Festival" }, questions: builtIns(ALL_HIDDEN) } },
-  {
-    key: "conference",
-    name: "Conference",
-    form: {
-      version: 1,
-      source: { kind: "STARTER", id: "conference", name: "Conference" },
-      questions: builtIns({ name: "REQUIRED", mobile: "HIDDEN", email: "HIDDEN", affiliation: "REQUIRED", country: "HIDDEN" }),
-    },
-  },
+  starter("conference", "Conference", [
+    ...details({ name: "REQUIRED", affiliation: "REQUIRED", email: "OPTIONAL" }, ["name", "affiliation", "email"]),
+    text(1, "Job title"),
+    text(2, "Dietary needs"),
+    choice(3, "How did you hear about it?", HEARD_ABOUT),
+  ]),
+  starter("workshop-or-training", "Workshop or training", [
+    ...details({ name: "REQUIRED", email: "OPTIONAL", mobile: "OPTIONAL", affiliation: "OPTIONAL" }, ["name", "email", "mobile", "affiliation"]),
+    text(11, "Your role"),
+    choice(12, "Your experience with the topic", ["Beginner", "Intermediate", "Advanced"]),
+    text(13, "What do you hope to learn?"),
+  ]),
+  starter("seminar-or-talk", "Seminar or talk", [
+    ...details({ name: "REQUIRED", affiliation: "OPTIONAL", email: "OPTIONAL" }, ["name", "affiliation", "email"]),
+    text(21, "A question for the speaker"),
+    choice(22, "How did you hear about it?", HEARD_ABOUT),
+  ]),
+  starter("exhibition-or-expo", "Exhibition or expo", [
+    ...details({ name: "REQUIRED", affiliation: "OPTIONAL", email: "OPTIONAL" }, ["name", "affiliation", "email"]),
+    choice(31, "You're visiting as", ["Visitor", "Buyer or trade", "Exhibitor", "Media"]),
+    text(32, "Industry or field"),
+  ]),
+  starter("festival", "Festival", details({})),
+  starter("concert-or-music", "Concert or music", details({})),
+  starter("party-or-nightlife", "Party or nightlife", details({})),
+  starter("sports", "Sports", [
+    ...details({ name: "REQUIRED", mobile: "OPTIONAL" }, ["name", "mobile"]),
+    choice(41, "T-shirt size", ["S", "M", "L", "XL", "XXL"]),
+    text(42, "Emergency contact (name and phone)"),
+  ]),
+  starter("charity-or-fundraiser", "Charity or fundraiser", [
+    ...details({ name: "OPTIONAL", email: "OPTIONAL" }, ["name", "email"]),
+    choice(51, "Show your name as a supporter?", ["Yes, show my name", "No, keep me anonymous"]),
+  ]),
+  starter("community-or-faith", "Community or faith", details({ name: "OPTIONAL", mobile: "OPTIONAL" }, ["name", "mobile"])),
 ];
 
 export function starterFor(key: string | null): (typeof STARTERS)[number] | null {

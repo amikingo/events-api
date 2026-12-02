@@ -849,7 +849,8 @@ apply to public checkout, staff checkout, the public single-registration form, s
 - **No seat taken:** every check runs before anything is written, so a refusal takes no place.
 
 **Single registrations:** staff entry and the public form take `answers` too, under `body.answers.{questionId}`. Staff
-entering a new guest also follow the built-in settings (the mobile excepted, as on the public form).
+entering a new guest must give the built-in details the form requires (the mobile excepted, as on the public form).
+A hidden detail isn't refused there, because staff are filling in a guest profile, which always has a name.
 
 **Storage:**
 - **Where:** answers are saved on the ticket (`registration.form_answers`) in the same transaction.

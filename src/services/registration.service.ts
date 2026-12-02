@@ -291,12 +291,13 @@ async function registerInTransaction(input: RegisterInput, transaction: Transact
   await ticketing.releaseExpiredHolds(event, now, transaction);
   const ticketType = await lockTicketType(input, transaction);
   // 2 December 2026: the event's registration form, before anything is written (a refusal takes no place). Staff
-  // entering a new guest follow the built-in settings as the public form does (its mobile is the buyer's, so the
-  // mobile setting doesn't apply); everyone follows the custom questions' rules.
+  // entering a new guest must give the built-in details the form requires (its mobile is the buyer's, so the mobile
+  // setting doesn't apply). A hidden detail isn't refused here: staff are filling in a guest profile, which always has
+  // a name. Everyone follows the custom questions' rules.
   const form = effectiveForm(event);
   const formIssues = [
     ...(source === "STAFF" && "person" in input.guest && collectsAttendees(form)
-      ? holderFieldIssues(derivedSettings(form).holder_fields, input.guest.person, "body.person", ["mobile"])
+      ? holderFieldIssues(derivedSettings(form).holder_fields, input.guest.person, "body.person", ["mobile"]).filter((issue) => issue.code === "required")
       : []),
     ...answerIssues(form, input.answers, "body.answers", ticketLabel(1, ticketType.name)),
   ];

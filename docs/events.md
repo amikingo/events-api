@@ -369,9 +369,25 @@ what each ticket holder is asked, in order.
   and "conference" match, as on the website.
 - **The suggestion for a category:** the organizer's own default, then the platform starter, else none. An
   uncategorized event still uses the builder.
-  - **Festival:** no attendee questions.
-  - **Conference:** each attendee's name and organization or affiliation, required.
-  - **Starters** are read only; editing one means saving it as your own form.
+- **Preset categories (starters):** 10 categories, picked from chips in the event editor. The name is the category
+  saved on the event. Each brings a starter form of what events of that kind commonly ask; required questions are kept
+  few.
+
+  | Category | Starter form (everything not listed is hidden) |
+  |---|---|
+  | Conference | Name and organization required; email, job title, dietary needs, how they heard about it optional |
+  | Workshop or training | Name required; email, mobile, organization, role, experience (Beginner, Intermediate, Advanced), what they hope to learn optional |
+  | Seminar or talk | Name required; organization, email, a question for the speaker, how they heard about it optional |
+  | Exhibition or expo | Name required; organization, email, visiting as (Visitor, Buyer or trade, Exhibitor, Media), industry optional |
+  | Festival, Concert or music, Party or nightlife | No attendee questions (quick checkout) |
+  | Sports | Name required; mobile, T-shirt size (S to XXL), emergency contact optional |
+  | Charity or fundraiser | Name, email, and "show your name as a supporter?" optional |
+  | Community or faith | Name and mobile optional |
+
+  **Custom:** staff type their own category instead. It has no starter, so the event starts with a blank form.
+
+  Starters are read only: applying one copies it into the event, where every question can be changed. "Copy as my form"
+  makes one the organizer's own saved form. Starter questions have fixed ids.
 - **Applying always copies.** Editing or deleting a saved form, or changing a default, never changes an event that
   already has its copy, nor the answers its guests gave. Future events use the new default.
 - **Tenant safety:** every saved form is read by organization and id. Another organizer's form id is 404 for reading,

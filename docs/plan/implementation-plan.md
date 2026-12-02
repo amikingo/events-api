@@ -880,7 +880,27 @@ The settings wording "Quick: tickets can be unnamed" stays, since it describes t
 - `20261217000002-create-registration-form`
 - `20261217000003-create-registration-form-default`
 
-**Step 2 (website)** follows once step 1 is committed.
+**Step 1 is done:** `npm run check` passed, you ran `TEST_DATABASE=1 npm test` (rows 123–128), and you pushed it.
+
+**Step 2 (website, 2 December 2026): built; typecheck and lint passed for the first part. Waiting on the checks for the
+category chips, your browser check and a commit.**
+- **The event editor:**
+  - **The category** is picked from chips: 10 preset categories, each with an icon, and **Custom**, which opens a box
+    to type the organizer's own category (it starts with a blank form). Clicking the chosen chip clears it; an older
+    typed category opens as Custom.
+  - **A "Registration form" section** replaces the Quick/Detailed choice:
+    - a new event takes the category's form until its questions are edited; after that a category change offers it;
+    - **Choose a saved form** and **Start blank**;
+    - the builder: Show on form and Required, reorder, short text and multiple choice, Preview;
+    - **Save as a reusable form**, optionally as the category's default.
+- **The Registration forms page** (`/admin/events/forms`): saved forms, the starters with "Copy as my form", and each
+  form's page with its category defaults, Copy and Delete.
+- **Checkout and staff entry:** public checkout, staff Issue tickets and Register a guest ask the form's questions in
+  order and check the required ones before sending. The guest list and order pages show the answers.
+- **The 10 preset categories** (events-api `STARTERS`) each bring a starter form of what such events commonly ask. The
+  table is in `docs/events.md`.
+- **A small events-api change:** staff entry checks only the built-in details the form requires. Hidden ones aren't
+  refused there, because a guest profile always has a name.
 
 **What it covers:**
 - **One form per event** for all ticket types: the five built-in details and up to 20 custom questions (short text or
