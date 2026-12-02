@@ -855,3 +855,18 @@ time stay visible next to it. The design went through several rounds with the pr
   rechecks the schedule (at most every 30 seconds): the event page asks the server for the page again, and the ticket
   page reloads its ticket. A reschedule or cancellation shows straight away.
 
+
+### No "Unnamed ticket" text (2 December 2026)
+
+**Built in events-web only; no API change and no migration.** Typecheck and lint passed. It's waiting on the project
+owner's check in the browser and a commit.
+
+**The rule:** a ticket without a guest name (a Quick event's order, or a printed batch ticket) shows nothing where the
+name would be. It used to say "Unnamed ticket". This was the project owner's choice: no stand-in text.
+- **Guest list and staff order page:** the name is blank. Copied order lines drop the name.
+- **Return and change-type dialogs:** "Return this ticket?" and "Change this ticket type".
+- **Door:** the answer and the recent scans leave out the name line. The ticket type, code and batch still show.
+- **Buyer's checkout and order tickets:** the ticket type becomes the main line, and the ticket picture draws no guest
+  name.
+
+The settings wording "Quick: tickets can be unnamed" stays, since it describes the setting.
