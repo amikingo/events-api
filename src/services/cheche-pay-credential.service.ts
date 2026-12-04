@@ -17,6 +17,7 @@ import { ensureFound, runTransaction } from "./helpers.js";
  */
 
 const SECRET_KEY_PATTERN = /^sk_(test|live)_[A-Za-z0-9_-]{4,200}$/;
+const PUBLISHABLE_KEY_PATTERN = /^pk_(test|live)_[A-Za-z0-9_-]{4,200}$/;
 
 export type ChechePayCredentialDto = {
   organization_id: string;
@@ -26,6 +27,8 @@ export type ChechePayCredentialDto = {
   /** e.g. sk_test_••••ab12 */
   secret_key_masked: string | null;
   has_webhook_secret: boolean;
+  /** Public by design; null until saved, and then buyers pay on the hosted page. */
+  publishable_key: string | null;
   /** The address to give Cheche Pay for this organizer's webhook; null until PUBLIC_API_BASE_URL is set. */
   webhook_url: string | null;
   /** Active keys, and the server can reach Cheche Pay and read the keys. */
@@ -33,7 +36,12 @@ export type ChechePayCredentialDto = {
   updated_at: Date | null;
 };
 
-export type ChechePayCredentialInput = { secret_key?: string | undefined; webhook_secret?: string | null | undefined; is_active?: boolean | undefined };
+export type ChechePayCredentialInput = {
+  secret_key?: string | undefined;
+  webhook_secret?: string | null | undefined;
+  publishable_key?: string | null | undefined;
+  is_active?: boolean | undefined;
+};
 
 /** The decrypted keys, for payment calls only (never returned by the API). */
 export type ChechePayKeys = { secretKey: string; webhookSecret: string | null; mode: KeyMode };
@@ -55,6 +63,7 @@ function toDto(organizationId: string, row: Awaited<ReturnType<typeof organizati
       key_mode: null,
       secret_key_masked: null,
       has_webhook_secret: false,
+      publishable_key: null,
       webhook_url: webhookUrl(organizationId),
       paid_sales_available: false,
       updated_at: null,
@@ -67,6 +76,7 @@ function toDto(organizationId: string, row: Awaited<ReturnType<typeof organizati
     key_mode: row.key_mode,
     secret_key_masked: `sk_${row.key_mode}_••••${row.secret_key_last4}`,
     has_webhook_secret: row.webhook_secret_encrypted !== null,
+    publishable_key: row.publishable_key,
     webhook_url: webhookUrl(organizationId),
     paid_sales_available: row.is_active && serverConfigured(),
     updated_at: row.updated_at,
@@ -98,6 +108,18 @@ function parseWebhookSecret(value: string): string {
   return secret;
 }
 
+function invalidPublishableKey(message: string, code: string): ValidationAppError {
+  return new ValidationAppError("Request validation failed", { issues: [{ path: "body.publishable_key", message, code }] });
+}
+
+function parsePublishableKey(value: string): string {
+  const key = value.trim();
+  if (!PUBLISHABLE_KEY_PATTERN.test(key)) throw invalidPublishableKey("A Cheche Pay publishable key starts with pk_test_ or pk_live_", "invalid_publishable_key");
+  return key;
+}
+
+const publishableMode = (key: string): KeyMode => (key.startsWith("pk_live_") ? "live" : "test");
+
 async function get(organizationId: string): Promise<ChechePayCredentialDto> {
   ensureFound(await organizationRepository.findById(organizationId), "Organization not found");
   return toDto(organizationId, await organizationChechePayCredentialRepository.findByOrganization(organizationId));
@@ -105,7 +127,8 @@ async function get(organizationId: string): Promise<ChechePayCredentialDto> {
 
 /**
  * Creates or updates the keys. `secret_key` is required the first time and replaces the key when sent;
- * `webhook_secret`: a string sets it, null clears it, left out keeps it. Needs CHECHE_PAY_CREDENTIALS_KEY.
+ * `webhook_secret` and `publishable_key`: a string sets it, null clears it, left out keeps it. A publishable key sent
+ * must be of the secret key's mode. Needs CHECHE_PAY_CREDENTIALS_KEY.
  */
 async function save(organizationId: string, input: ChechePayCredentialInput, actorId: string | null): Promise<ChechePayCredentialDto> {
   if (!secretBox.isConfigured()) {
@@ -113,15 +136,21 @@ async function save(organizationId: string, input: ChechePayCredentialInput, act
   }
   const parsedKey = input.secret_key === undefined ? null : parseSecretKey(input.secret_key);
   const webhookSecret = input.webhook_secret === undefined || input.webhook_secret === null ? input.webhook_secret : parseWebhookSecret(input.webhook_secret);
+  const publishableKey = input.publishable_key === undefined || input.publishable_key === null ? input.publishable_key : parsePublishableKey(input.publishable_key);
 
   await runTransaction(async (transaction) => {
     ensureFound(await organizationRepository.findById(organizationId, { transaction, lock: true }), "Organization not found");
     const existing = await organizationChechePayCredentialRepository.findByOrganization(organizationId, { transaction, lock: true });
     const keyValues = parsedKey ? { secret_key_encrypted: secretBox.encrypt(parsedKey.key), secret_key_last4: parsedKey.last4, key_mode: parsedKey.mode } : {};
     const webhookValues = webhookSecret === undefined ? {} : { webhook_secret_encrypted: webhookSecret === null ? null : secretBox.encrypt(webhookSecret) };
+    const mode = parsedKey?.mode ?? existing?.key_mode;
+    if (publishableKey && mode && publishableMode(publishableKey) !== mode) {
+      throw invalidPublishableKey(`The secret key is a ${mode} key: use the pk_${mode}_ publishable key`, "publishable_key_mode");
+    }
+    const publishableValues = publishableKey === undefined ? {} : { publishable_key: publishableKey };
     const activeValues = input.is_active === undefined ? {} : { is_active: input.is_active };
     if (existing) {
-      await organizationChechePayCredentialRepository.updateByOrganization(organizationId, { ...keyValues, ...webhookValues, ...activeValues, updated_by: actorId }, { transaction });
+      await organizationChechePayCredentialRepository.updateByOrganization(organizationId, { ...keyValues, ...webhookValues, ...publishableValues, ...activeValues, updated_by: actorId }, { transaction });
       return;
     }
     if (!parsedKey) {
@@ -136,6 +165,7 @@ async function save(organizationId: string, input: ChechePayCredentialInput, act
         secret_key_encrypted: secretBox.encrypt(parsedKey.key),
         secret_key_last4: parsedKey.last4,
         webhook_secret_encrypted: webhookSecret === undefined || webhookSecret === null ? null : secretBox.encrypt(webhookSecret),
+        publishable_key: publishableKey ?? null,
         is_active: input.is_active ?? true,
         created_by: actorId,
         updated_by: actorId,
@@ -190,6 +220,13 @@ async function assertAvailable(organizationId: string, options: RepoOptions = {}
   if (!row?.is_active) throw new PaidSalesUnavailableError(undefined, { reason: "NO_CHECHE_PAY_KEYS" });
 }
 
+/** The publishable key to pay a `mode` payment with, or null when there is none of that mode or the keys are off. */
+async function publishableKey(organizationId: string, mode: KeyMode): Promise<string | null> {
+  const row = await organizationChechePayCredentialRepository.findByOrganization(organizationId);
+  if (!row?.is_active || !row.publishable_key || publishableMode(row.publishable_key) !== mode) return null;
+  return row.publishable_key;
+}
+
 /** Asks Cheche Pay whether the saved key is accepted, without creating a payment. */
 async function check(organizationId: string): Promise<KeyCheck & { key_mode: KeyMode; checked_at: Date }> {
   ensureFound(await organizationRepository.findById(organizationId), "Organization not found");
@@ -199,4 +236,4 @@ async function check(organizationId: string): Promise<KeyCheck & { key_mode: Key
   return { ...result, key_mode: keys.mode, checked_at: new Date() };
 }
 
-export const chechePayCredentialService = { get, save, remove, resolve, requireForSale, assertAvailable, check };
+export const chechePayCredentialService = { get, save, remove, resolve, requireForSale, assertAvailable, publishableKey, check };

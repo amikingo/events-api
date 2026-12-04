@@ -12,6 +12,7 @@ const attributes = [
   "secret_key_encrypted",
   "secret_key_last4",
   "webhook_secret_encrypted",
+  "publishable_key",
   "is_active",
   "created_at",
   "updated_at",
@@ -20,7 +21,7 @@ const attributes = [
 ] as const satisfies readonly (keyof OrganizationChechePayCredentialRow)[];
 
 export type ChechePayCredentialUpdateValues = Partial<
-  Pick<OrganizationChechePayCredentialRow, "key_mode" | "secret_key_encrypted" | "secret_key_last4" | "webhook_secret_encrypted" | "is_active" | "updated_by">
+  Pick<OrganizationChechePayCredentialRow, "key_mode" | "secret_key_encrypted" | "secret_key_last4" | "webhook_secret_encrypted" | "publishable_key" | "is_active" | "updated_by">
 >;
 
 async function create(values: CreationAttributes<OrganizationChechePayCredential>, options: WriteOptions = {}): Promise<OrganizationChechePayCredentialRow> {

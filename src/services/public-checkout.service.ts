@@ -10,6 +10,7 @@ import { registrationRepository } from "../repositories/registration.repository.
 import { ticketOrderRepository } from "../repositories/ticket-order.repository.js";
 import { requestHash } from "../utils/request-hash.js";
 import type { PublicOrderInput } from "../validators/order.js";
+import { chechePayCredentialService } from "./cheche-pay-credential.service.js";
 import { checkoutService, type CheckoutOutcome } from "./checkout.service.js";
 import { customerAuthService } from "./customer-auth.service.js";
 import { ensureFound, runTransaction } from "./helpers.js";
@@ -86,7 +87,8 @@ async function buyerView(order: TicketOrderRow, orderToken: string | null = null
   };
   const tickets = await registrationRepository.listByOrder(order.organization_id, order.event_id, order.id);
   const payment = await orderPaymentRepository.findByOrder(order.organization_id, order.id);
-  return toPublicOrderDto(order, tickets, context, payment, orderToken);
+  const publishableKey = payment?.key_mode ? await chechePayCredentialService.publishableKey(order.organization_id, payment.key_mode) : null;
+  return toPublicOrderDto(order, tickets, context, payment, orderToken, publishableKey);
 }
 
 /** The order behind a reference, only with its token. A wrong token looks the same as an unknown reference (404). */

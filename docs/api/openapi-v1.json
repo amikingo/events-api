@@ -6811,8 +6811,8 @@
         }
       },
       "put": {
-        "summary": "Phase 7 step 3b (platform scope, Super Admin): save the organizer's Cheche Pay v2 secret key (sk_test_… or sk_live_…; required the first time), webhook secret (null clears it) and is_active. Stored encrypted; the reply is masked",
-        "description": "Errors: 400 validation_error (issues[].code publishable_key for a pk_ key, invalid_secret_key, invalid_webhook_secret, required), 404 unknown organization, 409 paid_sales_unavailable (details.reason CHECHE_PAY_NOT_CONFIGURED: the server has no CHECHE_PAY_CREDENTIALS_KEY).",
+        "summary": "Phase 7 step 3b (platform scope, Super Admin): save the organizer's Cheche Pay v2 secret key (sk_test_… or sk_live_…; required the first time), webhook secret (null clears it), publishable key (pk_, of the same mode; null clears it) and is_active. Secrets are stored encrypted and masked in the reply",
+        "description": "Errors: 400 validation_error (issues[].code publishable_key for a pk_ key, invalid_secret_key, invalid_webhook_secret, invalid_publishable_key, publishable_key_mode, required), 404 unknown organization, 409 paid_sales_unavailable (details.reason CHECHE_PAY_NOT_CONFIGURED: the server has no CHECHE_PAY_CREDENTIALS_KEY).",
         "tags": [
           "Payments"
         ],
@@ -8523,7 +8523,7 @@
     "/v1/public/orders/{reference}": {
       "get": {
         "summary": "Phase 7 step 3: the buyer's order page, with the order token from checkout in X-Order-Token: status, payment link, and every code once paid",
-        "description": "A wrong token answers 404, like an unknown reference.",
+        "description": "A wrong token answers 404, like an unknown reference. payment.checkout ({ key, publishable_key, base_url }, or null) is what an app's own payment sheet needs; checkout_url works either way.",
         "tags": [
           "Public"
         ],
@@ -11993,6 +11993,12 @@
             "maxLength": 250
           },
           "webhook_secret": {
+            "nullable": true,
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "publishable_key": {
             "nullable": true,
             "type": "string",
             "minLength": 1,

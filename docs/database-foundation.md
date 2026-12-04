@@ -235,6 +235,9 @@ Tenant-scoped metadata for stored files; uploading arrives in 3d.
     `checkout_expires_at`, `key_mode` (`ck_order_payment_key_mode`);
   - **constraint:** a `PAID` row has `paid_tx_ref` and `verified_at` (`ck_order_payment_paid_verified`).
 
+### In-app checkout
+- `organization_cheche_pay_credential.publishable_key` (new, `20261218000000`, nullable): the organizer's public `pk_` key, stored in plain text.
+
 ### Phase 8 step 2 (admission at the door)
 - `ticket_admission` (new, `20261208000000`):
   - columns: `organization_id`, `event_id`, `registration_id`, `admitted_at`, `admitted_by` (the staff user),

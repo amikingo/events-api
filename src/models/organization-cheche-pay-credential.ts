@@ -4,8 +4,8 @@ import type { KeyMode } from "./order-payment.js";
 
 /**
  * An organizer's Cheche Pay v2 merchant keys (Phase 7 step 3b), as bookings. The secret key and the optional webhook
- * secret are stored encrypted (utils/secret-box.ts); only the mode and the key's last 4 characters are plain. Never
- * returned by the API.
+ * secret are stored encrypted (utils/secret-box.ts) and never returned by the API; of the secret key only the mode and
+ * last 4 characters are plain. The publishable key is public, so it is stored as it is.
  */
 export class OrganizationChechePayCredential extends Model<
   InferAttributes<OrganizationChechePayCredential>,
@@ -17,6 +17,7 @@ export class OrganizationChechePayCredential extends Model<
   declare secret_key_encrypted: string;
   declare secret_key_last4: string;
   declare webhook_secret_encrypted: string | null;
+  declare publishable_key: CreationOptional<string | null>;
   declare is_active: CreationOptional<boolean>;
   declare created_at: CreationOptional<Date>;
   declare updated_at: CreationOptional<Date>;
@@ -34,6 +35,7 @@ OrganizationChechePayCredential.init(
     secret_key_encrypted: { type: DataTypes.TEXT, allowNull: false },
     secret_key_last4: { type: DataTypes.STRING(4), allowNull: false },
     webhook_secret_encrypted: { type: DataTypes.TEXT, allowNull: true },
+    publishable_key: { type: DataTypes.STRING(250), allowNull: true },
     is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     created_at: DataTypes.DATE,
     updated_at: DataTypes.DATE,

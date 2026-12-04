@@ -70,6 +70,20 @@ test("later saves change only what is sent: a new key replaces the old, null cle
   assert.deepEqual(Object.keys(update.mock.calls[0]?.arguments[1] ?? {}).sort(), ["is_active", "updated_by"]);
 });
 
+test("the publishable key is saved in the secret key's mode, returned, and given out only for that mode while the keys are on", async () => {
+  arrange(chechePayCredentialRow());
+  const issueCode = (error: unknown) => ((error as ValidationAppError).details as { issues: Array<{ code: string }> }).issues[0]?.code;
+  await assert.rejects(chechePayCredentialService.save(IDS.orgA, { publishable_key: "sk_test_abcdef12" }, IDS.user), (error: unknown) => issueCode(error) === "invalid_publishable_key");
+  await assert.rejects(chechePayCredentialService.save(IDS.orgA, { publishable_key: "pk_live_abcdef12" }, IDS.user), (error: unknown) => issueCode(error) === "publishable_key_mode");
+  const saved = await chechePayCredentialService.save(IDS.orgA, { publishable_key: "pk_test_abcdef12" }, IDS.user);
+  assert.equal(saved.publishable_key, "pk_test_abcdef12");
+  assert.equal(await chechePayCredentialService.publishableKey(IDS.orgA, "test"), "pk_test_abcdef12");
+  assert.equal(await chechePayCredentialService.publishableKey(IDS.orgA, "live"), null);
+  await chechePayCredentialService.save(IDS.orgA, { is_active: false }, IDS.user);
+  assert.equal(await chechePayCredentialService.publishableKey(IDS.orgA, "test"), null);
+  assert.equal((await chechePayCredentialService.save(IDS.orgA, { publishable_key: null }, IDS.user)).publishable_key, null);
+});
+
 test("resolve decrypts for payment calls: switched-off keys only when asked; requireForSale and assertAvailable say why sales are off", async () => {
   arrange(chechePayCredentialRow({ secret_key_encrypted: secretBox.encrypt("sk_test_abcdef12"), is_active: false }));
   assert.equal(await chechePayCredentialService.resolve(IDS.orgA), null);

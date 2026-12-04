@@ -382,6 +382,7 @@ export function chechePayCredentialRow(overrides: Partial<OrganizationChechePayC
     secret_key_encrypted: "v1:encrypted-secret-key",
     secret_key_last4: "ab12",
     webhook_secret_encrypted: null,
+    publishable_key: null,
     is_active: true,
     ...audit,
     ...overrides,

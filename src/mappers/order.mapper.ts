@@ -156,6 +156,23 @@ export type PublicOrderContext = {
   organization: { name: string; slug: string };
 };
 
+/** What an app's own payment sheet needs for the current attempt: no secret in it. */
+export type InAppCheckout = { key: string; publishable_key: string; base_url: string };
+
+/**
+ * The current attempt for an in-app payment sheet: the `checkout_key` of Cheche Pay's initialize reply, the organizer's
+ * publishable key and the checkout host. null when any is missing, or the link is gone, expired or already settled;
+ * the buyer then pays at `checkout_url`.
+ */
+export function toInAppCheckout(payment: OrderPaymentRow, publishableKey: string | null, now = new Date()): InAppCheckout | null {
+  if (publishableKey === null || payment.status !== "INITIATED" || payment.checkout_url === null) return null;
+  if (payment.checkout_expires_at !== null && payment.checkout_expires_at <= now) return null;
+  const reply = payment.response_object as { checkout_key?: unknown; data?: { checkout_key?: unknown } } | null | undefined;
+  const key = reply?.data?.checkout_key ?? reply?.checkout_key;
+  if (typeof key !== "string" || key === "" || !URL.canParse(payment.checkout_url)) return null;
+  return { key, publishable_key: publishableKey, base_url: new URL(payment.checkout_url).origin };
+}
+
 /** What a visitor sees after checkout and on their order page: reference, total, payment link and every code. */
 export type PublicOrderDto = {
   reference: string;
@@ -163,7 +180,7 @@ export type PublicOrderDto = {
   total_amount: string;
   currency: string;
   hold_expires_at: Date | null;
-  payment: { status: PaymentStatus; checkout_url: string | null; checkout_expires_at: Date | null } | null;
+  payment: { status: PaymentStatus; checkout_url: string | null; checkout_expires_at: Date | null; checkout: InAppCheckout | null } | null;
   created_at: Date;
   event: PublicOrderContext["event"];
   organization: PublicOrderContext["organization"];
@@ -184,6 +201,7 @@ export function toPublicOrderDto(
   context: PublicOrderContext,
   payment: OrderPaymentRow | null = null,
   orderToken: string | null = null,
+  publishableKey: string | null = null,
 ): PublicOrderDto {
   return {
     reference: order.reference,
@@ -191,7 +209,14 @@ export function toPublicOrderDto(
     total_amount: order.total_amount,
     currency: order.currency,
     hold_expires_at: order.hold_expires_at,
-    payment: payment ? { status: payment.status, checkout_url: payment.checkout_url, checkout_expires_at: payment.checkout_expires_at } : null,
+    payment: payment
+      ? {
+          status: payment.status,
+          checkout_url: payment.checkout_url,
+          checkout_expires_at: payment.checkout_expires_at,
+          checkout: toInAppCheckout(payment, publishableKey),
+        }
+      : null,
     created_at: order.created_at,
     event: context.event,
     organization: context.organization,
